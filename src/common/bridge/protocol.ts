@@ -126,10 +126,7 @@ export type AgentRunEvent =
   | BridgeCancelledEvent;
 
 export type ExplainEvent =
-  | { type: "text"; text: string }
-  | { type: "error"; error: BridgeError }
-  | { type: "done" }
-  | BridgeCancelledEvent;
+  { type: "text"; text: string } | { type: "error"; error: BridgeError } | { type: "done" } | BridgeCancelledEvent;
 
 export const isApprovalRequest = (value: unknown): value is ApprovalRequest =>
   typeof value === "object" &&
