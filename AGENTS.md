@@ -54,7 +54,14 @@ scripts only when `allowBuilds` sets it to `true`, and a new dependency with
 install scripts that is not listed there fails `pnpm install`, so add it with
 `true` or `false` deliberately. `@freelensapp/extensions` is excluded from
 `minimumReleaseAge`, because a Freelens release is adopted on the day it is
-published, together with the stack it was built with. `strictPeerDependencies: true` makes `pnpm install` fail when
+published, together with the stack it was built with. `electron` is excluded
+too, every version of it, as in Freelens, which takes the security releases of
+Chromium and Node that Electron ships as soon as they are out: Renovate
+proposes the version as soon as Freelens has it on `main`, and `pnpm install`
+would otherwise fail on it for a day. An exact version that Freelens lets in
+early for a security fix is excluded here too, with the same comment; the entry
+goes once the version is older than the policy.
+`strictPeerDependencies: true` makes `pnpm install` fail when
 the extension's own copy of a library it shares with the host (`react`,
 `react-dom`, their types, `mobx`, `mobx-react`, `monaco-editor`, `electron`)
 is outside the peer range `@freelensapp/extensions` declares for it; without
