@@ -22,9 +22,7 @@ export interface PodContainerNames {
 }
 
 export type ContainerResolution =
-  | { kind: "resolved"; container: string }
-  | { kind: "ask"; message: string }
-  | { kind: "error"; message: string };
+  { kind: "resolved"; container: string } | { kind: "ask"; message: string } | { kind: "error"; message: string };
 
 /**
  * Collect the container names declared on a pod spec. The spec is typed as
@@ -117,9 +115,7 @@ export function emptyLogsMessage(container: string, name: string, previous: bool
 }
 
 export type LogFilterResolution =
-  | { kind: "none" }
-  | { kind: "regex"; regex: RegExp }
-  | { kind: "error"; message: string };
+  { kind: "none" } | { kind: "regex"; regex: RegExp } | { kind: "error"; message: string };
 
 /**
  * Compile the optional log-line filter into a RegExp. An empty/omitted pattern
