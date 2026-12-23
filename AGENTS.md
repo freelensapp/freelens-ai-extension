@@ -671,6 +671,11 @@ does; without `dist/` that problem does not show.
 | `cleanup-cache.yaml`     | on a closed pull request: deletes the caches of its merge ref                 |
 | `release.yaml`           | on a tag: build, pack, publish to npm, the release with `.tgz` and `.sha256`  |
 
+A release, from the README and the release notes to npm and the entry in the
+marketplace, follows the skill "New release for extension" of freelensapp/freelens,
+in discussion [#3482](https://github.com/freelensapp/freelens/discussions/3482);
+`npm-version.yaml`, `tag.yaml` and `release.yaml` automate its steps.
+
 The type check has a workflow of its own, on pull requests and on pushes to
 `main`, as in Freelens. It runs every program, tests, tooling and environment
 tests included, which no build reaches, and a type error shows as its own
