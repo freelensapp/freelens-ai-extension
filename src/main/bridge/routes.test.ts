@@ -184,7 +184,7 @@ describe("createBridgeRoutes over HTTP", () => {
     const startRuntime = async () => {
       const agentModel = model();
       installFakeClusters({ c1: createFakeKubeJsonApi() });
-      runtime = new AgentRuntime({ name: "ai", version: "1.0.0" }, undefined, () => agentModel);
+      runtime = new AgentRuntime({ name: "ai", version: "1.0.0" }, async () => agentModel);
       bridge = await startBridgeServer({
         token: TOKEN,
         routes: createBridgeRoutes({ runtime, fetchModelPricing: async () => ({}) }),

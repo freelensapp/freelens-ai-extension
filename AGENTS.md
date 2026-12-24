@@ -282,6 +282,11 @@ mechanism; this is the list to check a change against.
   library that imports a module dynamically (the AI SDK imports
   `@vercel/oidc` that way) would otherwise add a chunk next to `dist/main.js`,
   which a directory install loads but the host does not watch ("Build").
+- **No secret in an `ExtensionStore`.** The host writes a store to disk in clear
+  text and syncs it to every frame, and never deletes a key that the model no
+  longer has. The API key goes to `Common.Credentials`, the token of the bridge
+  over IPC, and their old fields stay in the model, always empty ("The API
+  key").
 - **HTTP from main through `Main.Util.fetch`.** The global `fetch`, or a
   bundled client's default one, works too, but ignores the user's proxy and
   certificate preferences ("HTTP from main").
@@ -570,7 +575,10 @@ an in-memory `Common.Store.ExtensionStore` (a singleton per class, with
 lifecycle methods a test calls itself, `vi.fn()` stand-ins for
 `Common.logger`, `Common.App`, `Main.Catalog.getClusterById`,
 `Main.K8sApi.KubeJsonApi.forCluster`, `Main.Shell`,
-`Main.Util.fetch`, `Renderer.Catalog.getActiveCluster`, the namespace store and
+`Main.Util.fetch`, `Main.Ipc`, `Renderer.Ipc`,
+`Renderer.Catalog.getActiveCluster`, an in-memory `Common.Credentials` per
+extension instance (`secretStore.available = false` makes a system without a
+secret store), the namespace store and
 the terminal of
 `Renderer.Component`, and plain DOM stand-ins for the host components the views
 render (`Button`, `Icon`, `Input`, `Switch`, `HorizontalLine`, `MonacoEditor`,
@@ -717,7 +725,9 @@ it is not in `package.json`. `playwright` is a devDependency at the version of
 Freelens's catalog. The workflow builds the extension, checks out Freelens at
 each release tag of its matrix (`v2.2.0`), starts `pnpm dev` there in the
 background under `xvfb-run`, with its output in a file and a fresh profile in
-`FREELENS_INTEGRATION_TESTING_DIR`, waits until the CDP endpoint answers, and
+`FREELENS_INTEGRATION_TESTING_DIR`, in a D-Bus session with an unlocked GNOME
+Keyring and with `--password-store=gnome-libsecret`, since the extension saves
+no API key without a secret store and a runner has none, waits until the CDP endpoint answers, and
 runs `pnpm test:integration` here. The job `integration tests` waits for every
 job of the matrix and fails when one of them did not succeed; the branch rules
 require it rather than the jobs of the matrix, whose names change with the
@@ -737,7 +747,7 @@ either process:
   event in it about its `default` ServiceAccount, so no image is pulled. The
   chat page, opened by its route, renders its composer, and "Show Tools" lists
   the agent's tools, which come from main over the bridge and need no model.
-  With the API key cleared in the preferences, the composer shows "Configure
+  With no API key saved in the preferences, the composer shows "Configure
   agent", which opens the extension's preferences in the root frame from the
   cluster frame. The row of the event on the Events page lists "Explain" in
   its menu.
@@ -752,7 +762,7 @@ The endpoint is `LLM_API_URL`, `LLM_API_KEY` and `LLM_API_MODEL`, an
 OpenAI-compatible API such as a LiteLLM proxy. `vitest.integration.config.ts`
 reads them with `loadEnv` of Vite, from the environment or from a local
 `.env`, which is git-ignored; without any of them both prompts are skipped and
-the API key stays cleared. The workflow passes the endpoint of the repository,
+no API key is saved. The workflow passes the endpoint of the repository,
 the variables `LLM_API_URL` and `LLM_API_MODEL` and the secret `LLM_API_KEY`,
 to the step of the tests only, which type them into the preferences; Freelens
 dev runs without them. A pull request from this repository gets them too, a
@@ -760,7 +770,10 @@ Renovate branch included, and runs the prompts; one from a fork gets no
 secrets and skips them. The session sets only these three preferences and leaves the
 others as they are, so a model that needs another one, such as "Disable
 thinking mode" for DeepSeek through LiteLLM, needs it set in the profile once.
-The key is typed into its input and never logged.
+The key is typed into its input, saved, and never logged. With
+`FREELENS_INTEGRATION_TESTING_DIR` set for the tests too, as in the workflow,
+the session then checks that no JSON file of the profile holds the key and that
+the preferences file has no key and no token.
 
 The tests are deterministic, so nothing retries them: the config sets no
 `retry`, and the workflow runs the step once, under `timeout 600`. A retry
@@ -861,11 +874,12 @@ compiles the directory with Node and the DOM, because the callbacks of
 `@freelensapp/extensions`, which declare `globalThis.FreelensExtensionApi` for
 them.
 
-Six variables configure the sessions. `FREELENS_CDP_URL` is the CDP endpoint
+Seven variables configure the sessions. `FREELENS_CDP_URL` is the CDP endpoint
 (`http://127.0.0.1:9223` by default), `FREELENS_MAIN_LOG` the main log,
 `TEST_KIND_CLUSTER_NAME` names the kind cluster (`kind` by default, `freelens`
-in the workflow), and `LLM_API_URL`, `LLM_API_KEY` and `LLM_API_MODEL` the
-model endpoint. Every kubectl call names its context, `kind-<name>`, so a run
+in the workflow), `LLM_API_URL`, `LLM_API_KEY` and `LLM_API_MODEL` the model
+endpoint, and `FREELENS_INTEGRATION_TESTING_DIR` the directory of the fresh
+profile Freelens dev was started with, if it was. Every kubectl call names its context, `kind-<name>`, so a run
 never acts on the current context. The checkout to install, and the fixtures,
 are found from the location of the helpers. Outside CI a session skips with a
 warning when Freelens dev does not answer or the cluster is not reachable; in
@@ -878,7 +892,7 @@ leave this checkout installed in place, uninstalling another installation of
 the extension, clear the chat of the kind cluster, change the API key, the
 base URL and the list of models in the extension's preferences, and leave the
 kind cluster disconnected, with the namespace filter set to
-`integration-tests`. Without a model endpoint they leave the API key empty.
+`integration-tests`. Without a model endpoint they leave no API key saved.
 They touch no other cluster of the catalog. The profile lists the kind cluster
 only once its kubeconfig is in "Kubeconfig Syncs" (see "Checking the
 Extension in Freelens Dev"); without it the cluster session fails on the
@@ -991,14 +1005,14 @@ store; there is no hardcoded model enum. What `PreferencesStore` needs lives in
   `resolveSelectedModel` selection fallback). No host/MobX deps so they are
   unit-tested directly.
 - `chat-readiness.ts` — whether a model and a key are configured, asked by the
-  chat input and by Explain in main. The renderer has no environment of its
-  own: main sets `openAIKeyFromEnvironment` in the store when `OPENAI_API_KEY`
-  is set, and never sends the key.
+  chat input and by Explain in main. The store has no key, only two flags:
+  `openAIKeySaved`, and `openAIKeyFromEnvironment`, which main sets when
+  `OPENAI_API_KEY` is set, as the renderer has no environment of its own.
 - `model-pricing.ts`, `token-estimate.ts` — the pure cost and token math, used
   by both processes.
 
 The chat models run in main, with the agents (see "Agents and the Bridge"), so
-the API key never leaves main and the renderer never talks to the model
+main never gives the API key out and the renderer never talks to the model
 endpoint. The rest is in `src/main/provider/`:
 
 - `model-capabilities.ts` — name heuristics (regex) deciding model behavior.
@@ -1022,11 +1036,11 @@ endpoint. The rest is in `src/main/provider/`:
   returns an AI SDK `LanguageModel` for the base URL of the preferences, with
   the host's fetch, its call settings applied by `defaultSettingsMiddleware`,
   so the agents, Explain and compaction send the same request; throws when
-  no model or no key is configured. `resolveOpenAIKey()` takes
-  `OPENAI_API_KEY` of main's environment first, then the key of the
-  preferences, read per model, so a changed key applies to the next request.
+  no model or no key is configured. The key is read per model, so a changed
+  key applies to the next request.
   The SDK counts no tokens locally, and retries a failed request itself
   (`maxRetries`, 2 by default) before an answer starts.
+- `openai-key.ts` — the API key in main (see "The API key").
 - `dsml-middleware.ts` — a `wrapLanguageModel` middleware for DeepSeek models,
   which recovers the tool calls they leak into the text as "DSML" markup when
   the endpoint has no tool-call parser. It holds the text of a step back until
@@ -1037,6 +1051,38 @@ endpoint. The rest is in `src/main/provider/`:
   by the `/model/pricing` route of the bridge.
 - `agent-rules*.ts`, `prompt-template-provider.ts` — the system prompts and the
   custom agent rules of the preferences.
+
+### The API key
+
+The key is in `Common.Credentials` of the extension, under
+`OPENAI_KEY_CREDENTIAL`, which the host encrypts with the secret store of the
+system. `resolveOpenAIKey()` takes `OPENAI_API_KEY` of main's environment first,
+which needs no secret store, and the saved key then.
+
+- **The preferences** (`api-key-field.tsx`) save and remove the key and never
+  read it back; the page shows only whether one is saved. `openAIKeySaved` of
+  the store carries that to the chat and to main, and main sets it anew on
+  every activation from the keys of the credentials, which decrypts nothing.
+- **No fallback to clear text.** Without a secret store `isAvailable()` is
+  `false` and every other method rejects: on Linux when Freelens finds no
+  libsecret or KWallet. The page then offers no field and points to
+  `OPENAI_API_KEY`.
+- **Migration.** An earlier version kept the key in `openAIKey` of
+  `PreferencesStore`. `prepareOpenAIKey()` moves it on activation, and removes
+  it when there is no secret store. When the secret store is there and fails, as
+  when the user refuses the access to the Keychain, the key stays in the file,
+  unused, for the next activation: removing it would lose it for good. A key in
+  the file wins over a saved one, since only an earlier version, installed
+  again, can have written it later. `onActivate` does not wait for it, as the
+  Keychain may ask the user first.
+- **The emptied fields.** `openAIKey` and `aiProxyToken` stay in the model of
+  the store, empty, because the host saves every key of the model and never
+  deletes one that it no longer gets: without the fields, the old key and token
+  would stay in the file.
+
+The MCP configuration, whose `env` and `headers` may hold tokens, stays in the
+store in clear text, and the preferences say so. In the credentials it could not
+be saved at all without a secret store, and a value there is limited to 64 KiB.
 
 ### HTTP from main
 
@@ -1105,14 +1151,17 @@ run.
 - `src/renderer/business/bridge/bridge-client.ts` — requests with
   the global `fetch`, Chromium's, which the host uses in the renderer too;
   its `body` is a `ReadableStream` that `readSseEvents`
-  reads as it arrives. The port and the token are read from `PreferencesStore`
-  for every request.
+  reads as it arrives. It asks main for the port and the token over IPC for
+  every request and keeps neither.
+- `src/main/bridge/ipc.ts` — hands the port and the token to a frame that asks
+  on `BRIDGE_CONNECTION_CHANNEL`, a cluster frame only, by the origin that
+  Electron gives of the sender. The root frame gets `null`: no view there uses
+  the bridge.
 
 ### Protocol
 
-Every request goes to `http://127.0.0.1:<aiProxyPort>` with the per-launch
-token of `aiProxyToken` in the `x-freelens-ai-token` header; without it, or with
-a wrong one, the answer is `401`, so another local process that learns the port
+Every request goes to `http://127.0.0.1:<port>` with the per-launch token in the
+`x-freelens-ai-token` header; without it, or with a wrong one, the answer is `401`, so another local process that learns the port
 cannot drive the agents with the user's key. A CORS preflight needs no token.
 The caller's `Origin` is reflected, not `*`: the frames are served from
 `https://renderer.freelens.app:<port>` and
@@ -1253,8 +1302,10 @@ summary seeds the next prompt.
 
 ### Lifecycle
 
-Main starts the bridge in `onActivate`, with a new token, and writes the port
-and the token into `PreferencesStore`. `onDeactivate` sets the port to `null`
+Main starts the bridge in `onActivate`, with a new token, serves both over IPC,
+and only then writes the port into `aiProxyPort` of `PreferencesStore`, which
+tells the frames that a bridge is up: a frame asks for the token as soon as it
+sees the port. `onDeactivate` sets the port to `null`
 and closes the bridge, which aborts every open request and so every run: the
 abort reaches the AI SDK as the run's `abortSignal`, which ends the model call,
 a retry backoff and the tool calls. A reload therefore leaves exactly one bridge bound, and the

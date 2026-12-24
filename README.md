@@ -243,12 +243,23 @@ root certificate to be trusted by Ollama's environment.
 
 ### Connecting a model
 
-Open the preferences page and, in the OpenAI section, set your API key and
-(optionally) a custom base URL. You can also provide the key through an
+Open the preferences page and, in the OpenAI section, save your API key and
+(optionally) set a custom base URL. You can also provide the key through an
 environment variable of the Freelens process instead, which takes precedence
 over the key of the preferences:
 
 - OPENAI_API_KEY = ...
+
+The key is saved encrypted, with the secret store of your system: the Keychain
+on macOS, DPAPI on Windows, GNOME Keyring, KeePassXC or KWallet on Linux.
+Without one the key cannot be saved, and the environment variable is the way to
+set it. On a Linux desktop where Freelens does not find the secret store, start
+it with `--password-store=gnome-libsecret` or `--password-store=kwallet6`.
+
+A key saved by an earlier version, in clear text, is encrypted when the
+extension starts. On a system without a secret store it is removed, so set
+`OPENAI_API_KEY` there. Backups of the earlier preferences file may still hold
+the key.
 
 A model is only offered in the chat dropdown once its provider has a key set; if
 no model is available, the chat shows a button that takes you to the preferences
@@ -336,8 +347,12 @@ Models](#available-models)).
 
 **Security**
 
-- The agents and the model client run in the main process of Freelens, and the
-  API key never leaves it. The chat talks to them over a local bridge on
+- The API key is saved encrypted, never in clear text (see [Connecting a
+model](#connecting-a-model)).
+- The MCP configuration is saved in clear text, tokens in `env` and `headers`
+  included.
+- The agents and the model client run in the main process of Freelens, which
+  sends the API key to the model endpoint only. The chat talks to them over a local bridge on
   `127.0.0.1`, which refuses every request without its per-launch token.
 - Each cluster's chat acts on that cluster only, through Freelens.
 - What the agent reads is sent to the provider of the model. That goes for the
@@ -494,7 +509,7 @@ LLM_API_KEY=sk-...
 LLM_API_MODEL=gpt-5.4-mini
 ```
 
-Without them the prompts are skipped and the API key is left empty.
+Without them the prompts are skipped and no API key is left saved.
 
 Optional variables:
 

@@ -1,12 +1,17 @@
-import { Main } from "@freelensapp/extensions";
+import { Common, Main } from "@freelensapp/extensions";
 import { generateText, isStepCount, tool } from "ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { AIProviders } from "../../common/provider/ai-models";
+import { OPENAI_KEY_CREDENTIAL } from "../../common/provider/openai-key";
 import { PreferencesStore } from "../../common/store";
-import { resolveOpenAIKey, useModelProvider } from "./model-provider";
+import { useModelProvider } from "./model-provider";
 
 const preferences = () => PreferencesStore.getInstanceOrCreate<PreferencesStore>();
+
+let credentials: Common.ExtensionCredentials;
+
+const getModel = () => useModelProvider(credentials).getModel();
 
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -48,7 +53,6 @@ const requestsSent = () =>
   }));
 
 const select = (name: string, baseUrl?: string) => {
-  preferences().openAIKey = "preferences-key";
   if (baseUrl) {
     preferences().openAIBaseUrl = baseUrl;
   }
@@ -56,7 +60,9 @@ const select = (name: string, baseUrl?: string) => {
   preferences().selectedModel = name;
 };
 
-beforeEach(() => {
+beforeEach(async () => {
+  credentials = Common.Credentials.forExtension({} as Common.LensExtension);
+  await credentials.set(OPENAI_KEY_CREDENTIAL, "preferences-key");
   PreferencesStore.resetInstance();
   vi.stubEnv("OPENAI_API_KEY", "");
   vi.mocked(Main.Util.fetch).mockReset();
@@ -66,45 +72,24 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("resolveOpenAIKey", () => {
-  it("prefers OPENAI_API_KEY of main's environment", () => {
-    vi.stubEnv("OPENAI_API_KEY", " env-key ");
-    preferences().openAIKey = "preferences-key";
-
-    expect(resolveOpenAIKey(preferences())).toBe("env-key");
-  });
-
-  it("falls back to the key of the preferences", () => {
-    preferences().openAIKey = " preferences-key ";
-
-    expect(resolveOpenAIKey(preferences())).toBe("preferences-key");
-  });
-
-  it("is undefined when neither has a key", () => {
-    preferences().openAIKey = "  ";
-
-    expect(resolveOpenAIKey(preferences())).toBeUndefined();
-  });
-});
-
 describe("useModelProvider().getModel", () => {
-  it("throws without a selected model", () => {
+  it("throws without a selected model", async () => {
     preferences().selectedModel = "";
 
-    expect(() => useModelProvider().getModel()).toThrow("No model selected.");
+    await expect(getModel()).rejects.toThrow("No model selected.");
   });
 
-  it("throws without a key", () => {
-    preferences().openAIKey = "";
+  it("throws without a key", async () => {
+    await credentials.delete(OPENAI_KEY_CREDENTIAL);
 
-    expect(() => useModelProvider().getModel()).toThrow("No API key configured.");
+    await expect(getModel()).rejects.toThrow("No API key configured.");
   });
 
   it("sends the requests of another base URL through the host's fetch, to Chat Completions, with the key", async () => {
     vi.mocked(Main.Util.fetch).mockImplementation(async () => completion("pong") as never);
     select("gpt-4.1", "http://litellm.local:4000/v1");
 
-    const { text } = await generateText({ model: useModelProvider().getModel(), prompt: "ping" });
+    const { text } = await generateText({ model: await getModel(), prompt: "ping" });
 
     expect(text).toBe("pong");
     const [request] = requestsSent();
@@ -119,7 +104,7 @@ describe("useModelProvider().getModel", () => {
     select("deepseek-v4", "http://litellm.local:4000/v1");
     preferences().disableThinking = true;
 
-    await generateText({ model: useModelProvider().getModel(), prompt: "ping" });
+    await generateText({ model: await getModel(), prompt: "ping" });
 
     expect(requestsSent()[0]?.body).toMatchObject({ model: "deepseek-v4", thinking: { type: "disabled" } });
   });
@@ -138,7 +123,7 @@ describe("useModelProvider().getModel", () => {
     const execute = vi.fn(async () => ["default", "kube-system"]);
 
     const result = await generateText({
-      model: useModelProvider().getModel(),
+      model: await getModel(),
       prompt: "Which namespaces are there?",
       tools: { freelens_cluster_version: tool({ inputSchema: z.object({}), execute }) },
       stopWhen: isStepCount(2),
@@ -163,7 +148,7 @@ describe("useModelProvider().getModel", () => {
     select("gpt-5.5");
     preferences().openAIReasoningEffort = "high";
 
-    await generateText({ model: useModelProvider().getModel(), prompt: "ping" });
+    await generateText({ model: await getModel(), prompt: "ping" });
 
     const [request] = requestsSent();
     expect(request?.url).toBe("https://api.openai.com/v1/chat/completions");
@@ -203,7 +188,7 @@ describe("useModelProvider().getModel", () => {
     preferences().openAIReasoningEffort = "medium";
 
     const result = await generateText({
-      model: useModelProvider().getModel(),
+      model: await getModel(),
       prompt: "Which namespaces are there?",
       tools: {
         freelens_cluster_version: tool({

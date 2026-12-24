@@ -40,11 +40,82 @@ class ExtensionStore<_T> {
   }
 }
 
+// Stand-in for the host's `Common.Credentials`: the values per extension
+// instance, in memory. `credentialsOf(extension)` gives a test the same object
+// as the extension gets, and `secretStore.available = false` a system without a
+// secret store, where every method but `isAvailable()` rejects as the host's.
+export const secretStore = { available: true };
+const credentials = new WeakMap<object, ReturnType<typeof createCredentials>>();
+
+function createCredentials() {
+  const values = new Map<string, string>();
+  const requireStore = () => {
+    if (!secretStore.available) throw new Error("Encrypted credential storage is not available");
+  };
+  return {
+    isAvailable: vi.fn(async () => secretStore.available),
+    get: vi.fn(async (key: string) => {
+      requireStore();
+      return values.get(key);
+    }),
+    set: vi.fn(async (key: string, value: string) => {
+      requireStore();
+      values.set(key, value);
+    }),
+    delete: vi.fn(async (key: string) => {
+      requireStore();
+      values.delete(key);
+    }),
+    keys: vi.fn(async () => {
+      requireStore();
+      return [...values.keys()];
+    }),
+  };
+}
+
+export function credentialsOf(extension: object) {
+  const existing = credentials.get(extension);
+  if (existing) return existing;
+  const created = createCredentials();
+  credentials.set(extension, created);
+  return created;
+}
+
+// Stand-ins for `Main.Ipc` and `Renderer.Ipc`, singletons per class as the
+// host's.
+class Ipc {
+  constructor(readonly extension: unknown) {}
+  static createInstance<T>(this: new (extension: unknown) => T, extension: unknown): T {
+    const existing = instances.get(this) as T | undefined;
+    if (existing) return existing;
+    const instance = new this(extension);
+    instances.set(this, instance);
+    return instance;
+  }
+  static getInstance<T>(this: new (extension: unknown) => T): T {
+    const instance = instances.get(this) as T | undefined;
+    if (!instance) throw new TypeError(`instance of ${this.name} is not created`);
+    return instance;
+  }
+  static resetInstance(this: unknown): void {
+    instances.delete(this);
+  }
+}
+
+class MainIpc extends Ipc {
+  handle = vi.fn();
+}
+
+class RendererIpc extends Ipc {
+  invoke = vi.fn<(channel: string, ...args: unknown[]) => Promise<unknown>>(async () => undefined);
+}
+
 export const Common = {
   App: {
     appName: "Freelens",
     version: "2.2.0",
     isMac: false,
+    isLinux: false,
     isWindows: false,
     isFlatpak: false,
     isSnap: false,
@@ -64,6 +135,9 @@ export const Common = {
       DISCONNECTED: "disconnected",
       DISCONNECTING: "disconnecting",
     },
+  },
+  Credentials: {
+    forExtension: credentialsOf,
   },
   Store: {
     ExtensionStore,
@@ -86,6 +160,7 @@ class LensExtension {}
 
 export const Main = {
   LensExtension,
+  Ipc: MainIpc,
   Catalog: {
     getAllClusters: vi.fn<() => unknown[]>(() => []),
     getClusterById: vi.fn<(id: string) => unknown>(() => undefined),
@@ -111,11 +186,12 @@ export const Main = {
 interface ButtonProps {
   label?: string;
   className?: string;
+  disabled?: boolean;
   onClick?: () => void;
 }
 
-function Button({ label, className, onClick }: ButtonProps) {
-  return React.createElement("button", { type: "button", className, onClick }, label);
+function Button({ label, className, disabled, onClick }: ButtonProps) {
+  return React.createElement("button", { type: "button", className, disabled, onClick }, label);
 }
 
 function MonacoEditor({ value }: { value: string }) {
@@ -185,6 +261,7 @@ function HorizontalLine() {
 }
 
 export const Renderer = {
+  Ipc: RendererIpc,
   Catalog: {
     getActiveCluster: vi.fn<() => { id: string } | undefined>(() => undefined),
   },

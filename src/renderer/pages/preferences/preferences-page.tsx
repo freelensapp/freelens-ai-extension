@@ -3,6 +3,7 @@ import * as MobxReact from "mobx-react";
 import * as React from "react";
 import { AIProviders, DEFAULT_MODELS, PROVIDER_LABELS } from "../../../common/provider/ai-models";
 import { addModel, removeModelAt, resolveSelectedModel } from "../../../common/provider/model-list";
+import { ApiKeyField } from "./api-key-field";
 import styles from "./preferences-page.module.scss";
 
 const { observer } = MobxReact;
@@ -81,7 +82,7 @@ const PROVIDER_OPTIONS: SelectOption<AIProviders>[] = Object.values(AIProviders)
   label: PROVIDER_LABELS[provider],
 }));
 
-export const PreferencesPage = observer(() => {
+export const PreferencesPage = observer(({ extension }: { extension: Renderer.LensExtension }) => {
   const preferencesStore: PreferencesStore = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
 
   const [newModelProvider, setNewModelProvider] = useState<AIProviders>(AIProviders.OPEN_AI);
@@ -117,13 +118,7 @@ export const PreferencesPage = observer(() => {
   return (
     <>
       <div className={styles.sectionTitle}>OpenAI</div>
-      <div className={styles.label}>API key</div>
-      <Input
-        type="password"
-        placeholder="Put here your OpenAI API key"
-        value={preferencesStore.openAIKey}
-        onChange={(value: string) => (preferencesStore.openAIKey = value)}
-      />
+      <ApiKeyField extension={extension} />
       <div className={styles.label}>Base URL</div>
       <Input
         placeholder="https://api.openai.com/v1"
@@ -217,6 +212,10 @@ export const PreferencesPage = observer(() => {
         />
         <div>
           <div className={styles.mcpConfigurationLabel}>MCP JSON Configuration</div>
+          <div className={styles.hint}>
+            Saved in clear text in the preferences file of the extension, tokens in &quot;env&quot; and
+            &quot;headers&quot; included.
+          </div>
           <textarea
             className={`${styles.textarea} ${styles.mcpConfiguration}`}
             placeholder="Paste or edit your MCP JSON configuration here"

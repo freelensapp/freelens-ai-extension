@@ -13,7 +13,7 @@ This guide installs the extension in Freelens and sets up its API key.
 
 ### Prerequisites
 
-- [_**Freelens**_](https://freelens.app) 2.0.0 or newer.
+- [_**Freelens**_](https://freelens.app) 2.2.0 or newer.
 - To install a build of your own, follow the [_**build guide**_](./BUILD.md)
   first, to create the tgz file or the `dist/` directory of your checkout.
 
@@ -51,9 +51,10 @@ In order to use the extension, you need to set up an API key.
    ![The Preferences button in the top right corner](./images/extensions_section.png)
 2. In the `Extensions` group, open the tab of `@freelensapp/ai-extension`.
    ![The Extensions section of the preferences](./images/preferences.png)
-3. Set your API key in the "Freelens AI Settings" section. Instead, the key
-   can come from the `OPENAI_API_KEY` environment variable of the Freelens
-   process.
+3. Type your API key in the "Freelens AI Settings" section and press "Save API
+   key". It is saved encrypted, with the secret store of your system. Instead,
+   the key can come from the `OPENAI_API_KEY` environment variable of the
+   Freelens process, which is the only way on a system without a secret store.
    ![The Freelens AI preferences with the API key field](./images/preferences_freelens_ai.png)
 
 ---

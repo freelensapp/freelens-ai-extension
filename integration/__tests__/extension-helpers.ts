@@ -841,20 +841,36 @@ const modelNamePlaceholder = "Model name, e.g. gpt-6.1-sol";
 /**
  * Opens the extension's preferences and sets the API key, and with an
  * endpoint its base URL and the model, which is added to the list of models
- * unless it is there. Without an endpoint, the key is cleared. The key is
- * never logged. The other preferences are left as they are.
+ * unless it is there. Without an endpoint, the saved key is removed. The key
+ * is never logged. The other preferences are left as they are.
+ *
+ * The key is saved encrypted, so the system needs a secret store: the Keychain
+ * on macOS, and on Linux a Secret Service, which the workflow starts.
  */
 export async function setModelPreferences(session: AppSession, endpoint: ModelEndpoint | undefined) {
   await openExtensionPreferences(session);
 
   const { window } = session;
 
-  console.log(endpoint ? `set the endpoint ${endpoint.baseUrl} and the model ${endpoint.model}` : "clear the API key");
-  await window.getByPlaceholder(apiKeyPlaceholder, { exact: true }).fill(endpoint?.apiKey ?? "");
+  const noKeySaved = window.getByText(/^No API key is saved\./);
+  const keySaved = window.getByText(/^An API key is saved, encrypted\./);
+  const keyInput = window.getByPlaceholder(apiKeyPlaceholder, { exact: true });
+
+  console.log(endpoint ? `set the endpoint ${endpoint.baseUrl} and the model ${endpoint.model}` : "remove the API key");
+  await noKeySaved.or(keySaved).waitFor(viewTimeout);
 
   if (!endpoint) {
+    if (await keySaved.isVisible()) {
+      await window.getByRole("button", { name: "Remove API key", exact: true }).click();
+      await noKeySaved.waitFor(viewTimeout);
+    }
+
     return;
   }
+
+  await keyInput.fill(endpoint.apiKey);
+  await window.getByRole("button", { name: "Save API key", exact: true }).click();
+  await keySaved.waitFor(viewTimeout);
 
   await window.getByPlaceholder(baseUrlPlaceholder, { exact: true }).fill(endpoint.baseUrl);
 
@@ -869,6 +885,42 @@ export async function setModelPreferences(session: AppSession, endpoint: ModelEn
     await window.getByRole("button", { name: "Add", exact: true }).click();
     await modelRow.waitFor(viewTimeout);
   }
+}
+
+/**
+ * The profile of Freelens dev, when it was started with a fresh one in
+ * `FREELENS_INTEGRATION_TESTING_DIR`.
+ */
+export const profileDirectory = process.env.FREELENS_INTEGRATION_TESTING_DIR
+  ? path.join(process.env.FREELENS_INTEGRATION_TESTING_DIR, "FreelensDev")
+  : undefined;
+
+/**
+ * The JSON files of the profile that hold the text, as paths, so that a
+ * failure never shows the text itself.
+ */
+export function profileFilesWith(directory: string, text: string): string[] {
+  return profileJsonFiles(directory).filter((file) => fs.readFileSync(file, "utf-8").includes(text));
+}
+
+/**
+ * The saved preferences of the extension.
+ */
+export function savedPreferences(directory: string): Record<string, unknown> {
+  const file = profileJsonFiles(directory).find((name) => path.basename(name) === "freelens-ai-preferences-store.json");
+
+  if (!file) {
+    throw new Error(`The profile ${directory} has no preferences of the extension`);
+  }
+
+  return JSON.parse(fs.readFileSync(file, "utf-8"));
+}
+
+function profileJsonFiles(directory: string): string[] {
+  return fs
+    .readdirSync(directory, { recursive: true, encoding: "utf-8" })
+    .filter((name) => name.endsWith(".json"))
+    .map((name) => path.join(directory, name));
 }
 
 // How long a run of the agent may take, from the prompt to the end of its

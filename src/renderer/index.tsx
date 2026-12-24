@@ -5,6 +5,7 @@
 
 import { Renderer } from "@freelensapp/extensions";
 import { ChatSessionStore, PreferencesStore } from "../common/store";
+import { BridgeIpc } from "./business/bridge/bridge-ipc";
 import { FreeLensAiIcon } from "./components/freelens-ai-icon";
 import { MenuEntry } from "./components/menu-entry";
 import { MAIN_PAGE_ID } from "./navigation/pages";
@@ -13,7 +14,9 @@ import { PreferencesPage } from "./pages/preferences";
 
 export default class FreeLensAIRenderer extends Renderer.LensExtension {
   async onActivate() {
-    // The bridge's port and token, written by main, are read from here too.
+    // The bridge's port, written by main, is read from here too; the token comes
+    // over IPC.
+    BridgeIpc.createInstance(this);
     PreferencesStore.getInstanceOrCreate<PreferencesStore>().loadExtension(this);
     // The agents' checkpointer state (AgentStateStore) is main's alone: the
     // agents run there.
@@ -46,7 +49,7 @@ export default class FreeLensAIRenderer extends Renderer.LensExtension {
     {
       title: "Freelens AI Settings",
       components: {
-        Input: () => <PreferencesPage />,
+        Input: () => <PreferencesPage extension={this} />,
         Hint: () => <span></span>,
       },
     },

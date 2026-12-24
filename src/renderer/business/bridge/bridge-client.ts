@@ -1,12 +1,14 @@
 // The renderer's side of the bridge to the agents in main (see
 // src/common/bridge/protocol.ts). Requests go through the global `fetch`,
-// Chromium's, which the host uses in the renderer too (C12); the port and the
-// token are read from PreferencesStore for every request, so after a reload of
-// the extension the next request reaches the new bridge.
+// Chromium's, which the host uses in the renderer too (C12). The port and the
+// token are asked from main over IPC for every request and kept nowhere, so
+// after a reload of the extension the next request reaches the new bridge. The
+// port in PreferencesStore tells whether a bridge is up.
 
 import { BRIDGE_HOST, BRIDGE_TOKEN_HEADER, type BridgeRoutePath } from "../../../common/bridge/protocol";
 import { readSseEvents } from "../../../common/bridge/sse";
 import { PreferencesStore } from "../../../common/store";
+import { BridgeIpc } from "./bridge-ipc";
 
 interface BridgeRequest {
   method: "GET" | "POST";
@@ -33,12 +35,14 @@ const readErrorAnswer = async (response: { status: number; text(): Promise<strin
 };
 
 const request = async ({ method, path, query, body, signal }: BridgeRequest) => {
-  const preferencesStore = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
-  const port = preferencesStore.aiProxyPort;
-  const token = preferencesStore.aiProxyToken;
-  if (port === null || !token) {
+  if (PreferencesStore.getInstanceOrCreate<PreferencesStore>().aiProxyPort === null) {
     throw new Error("The extension's main process is not ready yet. Retry in a moment.");
   }
+  const connection = await BridgeIpc.getInstance().requestConnection();
+  if (!connection) {
+    throw new Error("The extension's main process refused the connection of this frame.");
+  }
+  const { port, token } = connection;
 
   const url = new URL(`http://${BRIDGE_HOST}:${port}${path}`);
   for (const [key, value] of Object.entries(query ?? {})) {

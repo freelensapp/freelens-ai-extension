@@ -26,6 +26,21 @@
   margin-bottom: 8px;
 }
 
+.error {
+  margin-bottom: 4px;
+  color: var(--colorError);
+}
+
+.apiKeyRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.apiKeyInput {
+  flex: 1;
+}
+
 .modelRow {
   display: flex;
   align-items: center;

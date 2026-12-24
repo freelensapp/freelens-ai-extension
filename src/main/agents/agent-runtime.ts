@@ -16,7 +16,6 @@ import { approximateTokenCount } from "../../common/provider/token-estimate";
 import { AgentStateStore, PreferencesStore } from "../../common/store";
 import { BridgeRequestError } from "../bridge/bridge-error";
 import { McpClients } from "../mcp/mcp-clients";
-import { useModelProvider } from "../provider/model-provider";
 import useLog from "../utils/logger";
 import { pendingApprovalEvent, runAgent } from "./agent-service";
 import { type AgentKind, buildFreelensAgent, buildMcpAgent, type ChatAgent } from "./agents";
@@ -54,10 +53,10 @@ export class AgentRuntime {
   constructor(
     // What the agent tells about this extension when it is asked.
     private readonly extension: ExtensionInfo,
-    private readonly mcpClients: McpClients = new McpClients(),
     // The model of the preferences, read for every request; a test passes a
     // mock model.
-    private readonly getModel: () => LanguageModel = () => useModelProvider().getModel(),
+    private readonly getModel: () => Promise<LanguageModel>,
+    private readonly mcpClients: McpClients = new McpClients(),
   ) {
     this.disposers = [
       // Turning MCP off or changing its configuration stops every server; the
@@ -114,12 +113,13 @@ export class AgentRuntime {
       // The tools call the servers that are running now; the servers keep
       // running for the next run of the cluster.
       const tools = await this.mcpClients.getTools(clusterId, this.preferencesStore.mcpConfiguration);
-      return buildMcpAgent(this.getModel(), tools);
+      return buildMcpAgent(await this.getModel(), tools);
     }
+    const model = await this.getModel();
     // The library caches a client per cluster id; a run starts with one of the
     // cluster as Freelens has it now.
     disposeKubeClient(clusterId);
-    return buildFreelensAgent(this.getModel(), {
+    return buildFreelensAgent(model, {
       client: getKubeClient(clusterId),
       appContext: { extension: this.extension, namespaces },
       registry: this.processes,
