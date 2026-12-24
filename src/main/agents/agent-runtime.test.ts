@@ -96,7 +96,7 @@ const fakeMcpClients = () => {
 let runtimes: AgentRuntime[] = [];
 
 const createRuntime = (mcpClients?: McpClients, model: LanguageModel = scriptedModel(echoScript)) => {
-  const runtime = new AgentRuntime({ name: "ai", version: "1.0.0" }, mcpClients, () => model);
+  const runtime = new AgentRuntime({ name: "ai", version: "1.0.0" }, async () => model, mcpClients);
   runtimes.push(runtime);
   return runtime;
 };

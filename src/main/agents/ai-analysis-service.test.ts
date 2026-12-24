@@ -1,7 +1,9 @@
-import { Main } from "@freelensapp/extensions";
+import { Common, Main } from "@freelensapp/extensions";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AIProviders } from "../../common/provider/ai-models";
+import { OPENAI_KEY_CREDENTIAL } from "../../common/provider/openai-key";
 import { PreferencesStore } from "../../common/store";
+import { useModelProvider } from "../provider/model-provider";
 import { useAiAnalysisService } from "./ai-analysis-service";
 
 const preferences = () => PreferencesStore.getInstanceOrCreate<PreferencesStore>();
@@ -62,12 +64,15 @@ describe("useAiAnalysisService().analyze", () => {
     vi.mocked(Main.Util.fetch).mockImplementation(
       async () => responsesStream(["The event ", "is a warning."]) as never,
     );
-    preferences().openAIKey = "preferences-key";
+    preferences().openAIKeySaved = true;
+    const credentials = Common.Credentials.forExtension({} as Common.LensExtension);
+    await credentials.set(OPENAI_KEY_CREDENTIAL, "preferences-key");
+    const { analyze } = useAiAnalysisService(useModelProvider(credentials).getModel);
     preferences().models = [{ provider: AIProviders.OPEN_AI, name: "gpt-6.1-sol" }];
     preferences().selectedModel = "gpt-6.1-sol";
 
     const chunks: string[] = [];
-    for await (const chunk of useAiAnalysisService().analyze("Back-off restarting", new AbortController().signal)) {
+    for await (const chunk of analyze("Back-off restarting", new AbortController().signal)) {
       chunks.push(chunk);
     }
 

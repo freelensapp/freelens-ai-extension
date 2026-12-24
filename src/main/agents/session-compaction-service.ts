@@ -16,14 +16,14 @@ export interface SessionCompactionService {
   summarize(messages: HistoryMessageLike[]): Promise<string>;
 }
 
-export const useSessionCompactionService = (getModel: () => LanguageModel): SessionCompactionService => {
+export const useSessionCompactionService = (getModel: () => Promise<LanguageModel>): SessionCompactionService => {
   const summarize = async (messages: HistoryMessageLike[]): Promise<string> => {
     const summarizable = toSummarizableMessages(messages);
     if (summarizable.every((message) => message.content.trim().length === 0)) {
       return "";
     }
 
-    const { text } = await generateText({ model: getModel(), prompt: buildSummaryPrompt(summarizable) });
+    const { text } = await generateText({ model: await getModel(), prompt: buildSummaryPrompt(summarizable) });
     return text.trim();
   };
 

@@ -8,12 +8,20 @@ import type { MessageObject } from "../objects/message-object";
 const DEFAULT_SELECTED_MODEL = DEFAULT_MODELS[0]?.name ?? "";
 
 export interface PreferencesModel {
+  /**
+   * Empty, but for a key that an earlier version saved here in clear text,
+   * until main has moved it into the credentials. It stays in the model so that
+   * the saved value is overwritten: the host saves each key of the model and
+   * never deletes one that it no longer gets.
+   */
   openAIKey: string;
   openAIBaseUrl: string;
   openAIReasoningEffort: string;
   disableThinking: boolean;
   aiProxyPort: number | null;
-  aiProxyToken: string | null;
+  /** Always null. Kept in the model for the reason of `openAIKey`: an earlier version saved the token here. */
+  aiProxyToken: null;
+  openAIKeySaved: boolean;
   openAIKeyFromEnvironment: boolean;
   selectedModel: string;
   models: CustomModel[];
@@ -29,17 +37,20 @@ export const DEFAULT_POD_LOGS_TAIL_LINES = 1000;
 
 export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesModel> {
   // Persistent
+  // Never the key in use, which the host keeps encrypted: only what an earlier
+  // version left in the file, for main to move (src/main/provider/openai-key.ts).
   openAIKey: string = "";
   openAIBaseUrl: string = DEFAULT_OPENAI_BASE_URL;
   openAIReasoningEffort: string = "";
   disableThinking: boolean = false;
   // Port of the local bridge to the agents in main (src/main/bridge/), null
-  // while it is not running. Written by main on activation.
+  // while it is not running. Written by main on activation. The token is not
+  // here, since the host writes the store to disk: a cluster frame asks main for
+  // it over IPC (src/common/bridge/connection.ts).
   aiProxyPort: number | null = null;
-  // Per-launch shared secret required on every request to the bridge.
-  // Generated in the main process on activation and synced to the renderer via
-  // this store; blocks other local processes that learn the port from using it.
-  aiProxyToken: string | null = null;
+  // Whether a key is saved in the extension's credentials. Set by main on
+  // activation and by the preferences page, which saves and removes the key.
+  openAIKeySaved: boolean = false;
   // Whether main found OPENAI_API_KEY in its environment. Set by main on
   // activation, so the renderer can tell whether a key is available without
   // ever receiving the key itself.
@@ -74,6 +85,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
         disableThinking: false,
         aiProxyPort: null,
         aiProxyToken: null,
+        openAIKeySaved: false,
         openAIKeyFromEnvironment: false,
         selectedModel: DEFAULT_SELECTED_MODEL,
         models: [...DEFAULT_MODELS],
@@ -107,7 +119,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
       openAIReasoningEffort: observable,
       disableThinking: observable,
       aiProxyPort: observable,
-      aiProxyToken: observable,
+      openAIKeySaved: observable,
       openAIKeyFromEnvironment: observable,
       selectedModel: observable,
       models: observable,
@@ -127,12 +139,12 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
   }
 
   fromStore(preferencesModel: PreferencesModel): void {
-    this.openAIKey = preferencesModel.openAIKey;
+    this.openAIKey = preferencesModel.openAIKey ?? "";
     this.openAIBaseUrl = preferencesModel.openAIBaseUrl || DEFAULT_OPENAI_BASE_URL;
     this.openAIReasoningEffort = preferencesModel.openAIReasoningEffort ?? "";
     this.disableThinking = preferencesModel.disableThinking ?? false;
     this.aiProxyPort = preferencesModel.aiProxyPort ?? null;
-    this.aiProxyToken = preferencesModel.aiProxyToken ?? null;
+    this.openAIKeySaved = preferencesModel.openAIKeySaved ?? false;
     this.openAIKeyFromEnvironment = preferencesModel.openAIKeyFromEnvironment ?? false;
     this.models = preferencesModel.models?.length ? preferencesModel.models : [...DEFAULT_MODELS];
     // Validate the selection against the available models; fall back to the
@@ -161,7 +173,8 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
       openAIReasoningEffort: this.openAIReasoningEffort,
       disableThinking: this.disableThinking,
       aiProxyPort: this.aiProxyPort,
-      aiProxyToken: this.aiProxyToken,
+      aiProxyToken: null,
+      openAIKeySaved: this.openAIKeySaved,
       openAIKeyFromEnvironment: this.openAIKeyFromEnvironment,
       selectedModel: this.selectedModel,
       models: toJS(this.models),

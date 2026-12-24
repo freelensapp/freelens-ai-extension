@@ -14,8 +14,8 @@
 // With a model endpoint (LLM_API_URL, LLM_API_KEY and LLM_API_MODEL, from the
 // environment or a local `.env`), the session sets it in the preferences, one
 // prompt gets an answer that needs a tool call, and "Explain" of the event
-// gets an explanation. Without one, as in CI, the prompts are skipped and the
-// API key stays cleared.
+// gets an explanation. Without one, the prompts are skipped and no API key is
+// saved.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -33,6 +33,9 @@ import {
   openEventsPage,
   openKindCluster,
   openRowMenu,
+  profileDirectory,
+  profileFilesWith,
+  savedPreferences,
   selectModel,
   sentMessage,
   setModelPreferences,
@@ -156,6 +159,20 @@ describe.skipIf(!(await appReady({ cluster: true })))("chat and menu items", () 
     },
     promptTimeout,
   );
+
+  // After a request, for which the frame got the token, and main the key.
+  it.skipIf(!modelEndpoint || !profileDirectory)("keeps the API key and the token of the bridge off the disk", () => {
+    if (!modelEndpoint || !profileDirectory) {
+      return;
+    }
+
+    expect(profileFilesWith(profileDirectory, modelEndpoint.apiKey)).toEqual([]);
+    expect(savedPreferences(profileDirectory)).toMatchObject({
+      openAIKey: "",
+      openAIKeySaved: true,
+      aiProxyToken: null,
+    });
+  });
 
   it('shows "Explain" in the menu of the row of a Warning event', async () => {
     const row = await openEventsPage(frame);

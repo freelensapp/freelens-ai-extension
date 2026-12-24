@@ -8,20 +8,13 @@ import { PreferencesStore } from "../../common/store";
 import { dsmlToolCallMiddleware } from "./dsml-middleware";
 import { emitsDsmlToolCalls } from "./model-capabilities";
 import { buildOpenAIModelOptions, COMPATIBLE_PROVIDER_NAME } from "./openai-fields";
+import { type KeyCredentials, resolveOpenAIKey } from "./openai-key";
 
 // Read at call time: the namespace is the host's, and exists only once the
 // extension is loaded.
 const hostFetch: typeof globalThis.fetch = (input, init) => Main.Util.fetch(input, init);
 
-/**
- * The OpenAI API key: OPENAI_API_KEY of main's environment, else the key of the
- * preferences. Read per model, so a key changed in the preferences applies to
- * the next request. It never leaves main.
- */
-export const resolveOpenAIKey = (preferencesStore: PreferencesStore): string | undefined =>
-  process.env.OPENAI_API_KEY?.trim() || preferencesStore.openAIKey.trim() || undefined;
-
-export const useModelProvider = () => {
+export const useModelProvider = (credentials: KeyCredentials) => {
   const preferencesStore = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
 
   /**
@@ -29,7 +22,7 @@ export const useModelProvider = () => {
    * call settings (temperature, provider options) applied by a middleware, so
    * every caller (the agents, Explain, compaction) sends the same request.
    */
-  const getModel = (): LanguageModel => {
+  const getModel = async (): Promise<LanguageModel> => {
     const modelName = preferencesStore.selectedModel;
 
     // Guard the empty-list / no-selection case: the chat UI offers a
@@ -43,7 +36,7 @@ export const useModelProvider = () => {
 
     switch (provider) {
       case AIProviders.OPEN_AI: {
-        const apiKey = resolveOpenAIKey(preferencesStore);
+        const apiKey = await resolveOpenAIKey(credentials);
         if (!apiKey) {
           throw new Error("No API key configured. Set it in the extension preferences or in OPENAI_API_KEY.");
         }

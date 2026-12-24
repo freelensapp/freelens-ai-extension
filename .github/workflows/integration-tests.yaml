@@ -132,6 +132,8 @@ jobs:
           Dir::State::lists "$PWD/.apt/state/lists";
           EOF
           pnpm exec playwright install-deps chromium
+          # the secret store for "Start Freelens dev"
+          sudo apt-get install -y --no-install-recommends dbus gnome-keyring
           # apt ran as root, so hand the cache dir back to the runner user for
           # the cache-save post step to read.
           sudo chown -R "$(id -u):$(id -g)" .apt
@@ -336,13 +338,22 @@ jobs:
       # 9223. It keeps running in the background for the next steps; its output
       # is the main log the tests read. Electron's sandbox helper needs to be
       # setuid root.
+      #
+      # The extension keeps the API key in the secret store of the system only,
+      # which a runner does not have, so Freelens runs in a D-Bus session with a
+      # GNOME Keyring. The password unlocks the new, empty keyring of this job.
+      # Electron does not look for a keyring outside a known desktop, so the
+      # switch names it.
       - name: Start Freelens dev
         working-directory: freelens
         run: |
           chrome_sandbox="$(dirname "$(cd freelens && node -p 'require("electron")')")/chrome-sandbox"
           sudo chown root:root "$chrome_sandbox"
           sudo chmod 4755 "$chrome_sandbox"
-          nohup xvfb-run -a pnpm dev > "$FREELENS_MAIN_LOG" 2>&1 &
+          nohup dbus-run-session -- bash -c '
+            echo -n integration-tests | gnome-keyring-daemon --unlock --components=secrets
+            exec xvfb-run -a pnpm dev -- --password-store=gnome-libsecret
+          ' > "$FREELENS_MAIN_LOG" 2>&1 &
           if ! timeout 900 bash -c 'until curl -sf http://127.0.0.1:9223/json/version; do sleep 5; done'; then
             cat "$FREELENS_MAIN_LOG"
             exit 1
@@ -377,6 +388,7 @@ jobs:
         run: timeout 600 pnpm --color=always test:integration --reporter=verbose --reporter=github-actions --includeTaskLocation --reporter=junit --outputFile.junit="${RUNNER_TEMP}/junit/integration-tests.xml"
         env:
           FREELENS_MAIN_LOG: ${{ runner.temp }}/freelens-dev.log
+          FREELENS_INTEGRATION_TESTING_DIR: /tmp/freelens-integration-testing
           TEST_KIND_CLUSTER_NAME: freelens
           LLM_API_URL: ${{ vars.LLM_API_URL }}
           LLM_API_MODEL: ${{ vars.LLM_API_MODEL }}

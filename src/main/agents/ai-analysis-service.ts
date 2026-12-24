@@ -1,7 +1,6 @@
 import { type LanguageModel, streamText } from "ai";
 import { buildAgentReadinessInput, isAgentConfigured } from "../../common/provider/chat-readiness";
 import { PreferencesStore } from "../../common/store";
-import { useModelProvider } from "../provider/model-provider";
 import { analysisPrompt } from "../provider/prompt-template-provider";
 import useLog from "../utils/logger";
 
@@ -12,7 +11,7 @@ export interface AiAnalysisService {
 // Explain: one streamed model call over the text of an event or an object. The
 // AI SDK retries a failed request itself (`maxRetries`, 2 by default) before
 // the answer starts.
-export const useAiAnalysisService = (getModel: () => LanguageModel = () => useModelProvider().getModel()) => {
+export const useAiAnalysisService = (getModel: () => Promise<LanguageModel>) => {
   const { log } = useLog("useAiAnalysisService");
 
   const analyze = async function* (message: string, signal: AbortSignal) {
@@ -29,7 +28,7 @@ export const useAiAnalysisService = (getModel: () => LanguageModel = () => useMo
       throw new Error("The agent is not configured. Use the settings to add a model and register the API key.");
     }
 
-    const result = streamText({ model: getModel(), prompt: analysisPrompt(message), abortSignal: signal });
+    const result = streamText({ model: await getModel(), prompt: analysisPrompt(message), abortSignal: signal });
 
     for await (const part of result.fullStream) {
       switch (part.type) {

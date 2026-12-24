@@ -152,7 +152,7 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
     return () => {
       cancelled = true;
     };
-  }, [modelNamesKey, preferencesStore.openAIBaseUrl, preferencesStore.aiProxyPort, preferencesStore.aiProxyToken]);
+  }, [modelNamesKey, preferencesStore.openAIBaseUrl, preferencesStore.aiProxyPort]);
 
   const _loadChatMessages = () => {
     // Durable: persisted in the host-managed ChatSessionStore so the transcript

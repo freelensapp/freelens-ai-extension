@@ -6,6 +6,10 @@ import { AIProviders, PROVIDER_LABELS } from "../../../common/provider/ai-models
 import { PreferencesStore } from "../../../common/store";
 import { PreferencesPage } from "./preferences-page";
 
+import type { Renderer } from "@freelensapp/extensions";
+
+const extension = {} as Renderer.LensExtension;
+
 let consoleError: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
@@ -30,7 +34,7 @@ const switchOf = (label: string) =>
 
 describe("PreferencesPage", () => {
   it("asks for an approval of a read of Secrets until it is turned off", () => {
-    render(<PreferencesPage />);
+    render(<PreferencesPage extension={extension} />);
 
     expect(store().secretsRequireApproval).toBe(true);
     fireEvent.click(switchOf("Require approval before reading the values of Secrets"));
@@ -38,8 +42,14 @@ describe("PreferencesPage", () => {
     expect(store().toJSON().secretsRequireApproval).toBe(false);
   });
 
+  it("says that the MCP configuration is saved in clear text", () => {
+    render(<PreferencesPage extension={extension} />);
+
+    expect(screen.getByText(/Saved in clear text in the preferences file/)).toBeDefined();
+  });
+
   it("styles the text areas with its stylesheet, not inline", () => {
-    render(<PreferencesPage />);
+    render(<PreferencesPage extension={extension} />);
 
     const textareas = screen.getAllByRole("textbox").filter((element) => element.tagName === "TEXTAREA");
     expect(textareas).toHaveLength(2);
@@ -51,7 +61,7 @@ describe("PreferencesPage", () => {
   });
 
   it("sets the reasoning effort from the option picked, and back to the default when cleared", () => {
-    render(<PreferencesPage />);
+    render(<PreferencesPage extension={extension} />);
 
     fireEvent.click(within(selects()[0]).getByRole("button", { name: "High" }));
     expect(store().openAIReasoningEffort).toBe("high");
@@ -61,7 +71,7 @@ describe("PreferencesPage", () => {
   });
 
   it("adds a model of the provider picked, and keeps OpenAI when the provider is cleared", () => {
-    render(<PreferencesPage />);
+    render(<PreferencesPage extension={extension} />);
 
     fireEvent.click(within(selects()[1]).getByRole("button", { name: "Clear" }));
     fireEvent.change(screen.getByPlaceholderText("Model name, e.g. gpt-6.1-sol"), { target: { value: " o4-mini " } });
@@ -75,7 +85,7 @@ describe("PreferencesPage", () => {
   it("falls back to another model when the selected one is removed", () => {
     const [first, second] = store().models;
     store().selectedModel = first.name;
-    render(<PreferencesPage />);
+    render(<PreferencesPage extension={extension} />);
 
     fireEvent.click(screen.getAllByRole("button", { name: "Remove model" })[0]);
 

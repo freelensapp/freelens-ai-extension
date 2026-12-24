@@ -4,6 +4,9 @@ declare const classNames: {
   readonly label: "label";
   readonly hint: "hint";
   readonly switch: "switch";
+  readonly error: "error";
+  readonly apiKeyRow: "apiKeyRow";
+  readonly apiKeyInput: "apiKeyInput";
   readonly modelRow: "modelRow";
   readonly modelProvider: "modelProvider";
   readonly modelName: "modelName";

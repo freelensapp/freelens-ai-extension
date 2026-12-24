@@ -51,6 +51,9 @@ Freelens-AI allows you to configure MCP agents directly from its Preferences pag
 }
 ```
 
+The configuration is saved in clear text in the preferences file of the
+extension, so a token in `env` or `headers` can be read there.
+
 This uses npx to launch the mcp-server-kubernetes module. You can replace
 this with your own agent command.
 

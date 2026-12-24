@@ -1,14 +1,17 @@
 import { randomBytes } from "node:crypto";
-import { Main } from "@freelensapp/extensions";
+import { Common, Main } from "@freelensapp/extensions";
 import { DEFAULT_OPENAI_BASE_URL } from "../common/provider/ai-models";
 import { AgentStateStore, ChatSessionStore, PreferencesStore } from "../common/store";
 import { AgentRuntime } from "./agents/agent-runtime";
+import { BridgeIpc } from "./bridge/ipc";
 import { createBridgeRoutes } from "./bridge/routes";
 import { type BridgeServer, startBridgeServer } from "./bridge/server";
 import { fetchModelPricing } from "./provider/model-pricing-provider";
-import { resolveOpenAIKey } from "./provider/model-provider";
+import { useModelProvider } from "./provider/model-provider";
+import { environmentOpenAIKey, prepareOpenAIKey, resolveOpenAIKey } from "./provider/openai-key";
 
 export default class LensExtensionAiMain extends Main.LensExtension {
+  private readonly credentials = Common.Credentials.forExtension(this);
   private bridge: BridgeServer | null = null;
   private runtime: AgentRuntime | null = null;
 
@@ -29,32 +32,41 @@ export default class LensExtensionAiMain extends Main.LensExtension {
 
     // The renderer has no environment of its own; it learns from the store
     // whether OPENAI_API_KEY is set, never the key.
-    preferencesStore.openAIKeyFromEnvironment = Boolean(process.env.OPENAI_API_KEY?.trim());
+    preferencesStore.openAIKeyFromEnvironment = Boolean(environmentOpenAIKey());
+
+    // Not awaited: the secret store may ask the user for the access first, and
+    // the chat must not wait for that. It logs its own failure, and a request
+    // sent meanwhile waits in the host's queue of the credentials.
+    void prepareOpenAIKey(this.credentials, preferencesStore);
 
     // A fresh shared secret for this launch, required on every bridge request,
     // so a local process that learns the port cannot drive the agents with the
     // user's API key.
     const token = randomBytes(32).toString("hex");
     preferencesStore.aiProxyPort = null;
-    preferencesStore.aiProxyToken = token;
 
-    const runtime = new AgentRuntime({ name: this.name, version: this.version });
+    const runtime = new AgentRuntime({ name: this.name, version: this.version }, () =>
+      useModelProvider(this.credentials).getModel(),
+    );
     this.runtime = runtime;
     this.bridge = await startBridgeServer({
       token,
       routes: createBridgeRoutes({
         runtime,
-        fetchModelPricing: () =>
+        fetchModelPricing: async () =>
           fetchModelPricing({
             modelNames: preferencesStore.models.map((model) => model.name),
             openAIBaseUrl: preferencesStore.openAIBaseUrl || DEFAULT_OPENAI_BASE_URL,
-            apiKey: resolveOpenAIKey(preferencesStore),
+            // The public price list needs no key.
+            apiKey: await resolveOpenAIKey(this.credentials).catch(() => undefined),
             fetch: Main.Util.fetch,
           }),
       }),
     });
-    // The renderer reads the port and the token for every request, so after a
-    // reload it reaches the new bridge without reopening the page.
+    // The handler is in place before the port reaches the frames, which ask for
+    // the token as soon as they see it. They ask for every request, so after a
+    // reload they reach the new bridge without reopening the page.
+    BridgeIpc.createInstance(this).serveConnection({ port: this.bridge.port, token });
     preferencesStore.aiProxyPort = this.bridge.port;
   }
 

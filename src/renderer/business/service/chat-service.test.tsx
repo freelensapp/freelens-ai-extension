@@ -9,6 +9,7 @@ import { ChatSessionStore, PreferencesStore } from "../../../common/store";
 import { Message } from "../../components/message";
 import { ApplicationContextProvider, useApplicationStatusStore } from "../../context/application-context";
 import { IS_CONVERSATION_INTERRUPTED_KEY } from "../../context/chat-session-storage";
+import { BridgeIpc } from "../bridge/bridge-ipc";
 import { getTextMessage } from "../objects/message-object-provider";
 import useChatService from "./chat-service";
 
@@ -88,7 +89,8 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(bridgeFetch));
   const preferences = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
   preferences.aiProxyPort = 4321;
-  preferences.aiProxyToken = "token";
+  const ipc = BridgeIpc.createInstance({} as Renderer.LensExtension);
+  vi.mocked(ipc.invoke).mockResolvedValue({ port: 4321, token: "token" });
 });
 
 afterEach(() => {
@@ -96,6 +98,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   window.sessionStorage.clear();
+  BridgeIpc.resetInstance();
   PreferencesStore.resetInstance();
   ChatSessionStore.resetInstance();
 });

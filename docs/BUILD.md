@@ -19,7 +19,7 @@ runs it in Freelens.
 
 ### Prerequisites
 
-- [**_Freelens_**](https://freelens.app) 2.0.0 or newer
+- [**_Freelens_**](https://freelens.app) 2.2.0 or newer
 - [**_Node.js_**](https://nodejs.org/en), the version in `.nvmrc` (installed
   with `nvm install` or `mise install` from the root of this repository)
 - [**_pnpm_**](https://pnpm.io/installation), the version of `packageManager`
