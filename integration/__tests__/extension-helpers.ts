@@ -438,10 +438,15 @@ async function navigate(window: Page, url: string) {
 /**
  * Dismisses the notifications, so that one still in its enter animation does
  * not intercept pointer events on the elements behind it.
+ *
+ * The selector matches only the close buttons inside the notifications area,
+ * and any notification id: one created with an id of its own does not start
+ * with `notification_`. The `CloseButton` component of Freelens is not one of
+ * them; it closes the Extensions and Preferences pages (`SettingLayout`), and
+ * clicking it there would leave the page.
  */
 async function dismissNotifications(window: Page) {
-  const notificationCloseSelector =
-    'i[data-testid*="close-notification-for-notification_"], div[class*="close-button-module__closeButton--"][aria-label="Close"]';
+  const notificationCloseSelector = '.Notifications [data-testid^="close-notification-for-"]';
 
   for (let attempt = 0; attempt < 10; attempt++) {
     const closeButtons = await window.$$(notificationCloseSelector);
@@ -457,16 +462,59 @@ async function dismissNotifications(window: Page) {
 }
 
 /**
+ * The installed extension on the Extensions page, which Freelens shows as a
+ * card.
+ */
+interface InstalledEntry {
+  /** The card of the extension, whether or not it is installed. */
+  entry: Locator;
+  /** Its status reads "Enabled"; "Incompatible" if the host refuses `engines.freelens`. */
+  enabled: Locator;
+  /** It is installed in place from this checkout. */
+  inPlace: Locator;
+  /** Opens the menu of the entry, with its Uninstall item. */
+  openMenu: () => Promise<void>;
+}
+
+/**
+ * Waits until the Extensions page has discovered the extensions, and returns
+ * the entry of the extension.
+ */
+async function installedEntry(window: Page): Promise<InstalledEntry> {
+  const cards = window.getByTestId("installed-extensions");
+  const none = window.getByText("There are no extensions installed.", { exact: true });
+
+  // Once the extensions are discovered, the page shows them, or a notice in
+  // their place when no extension is installed, as in a fresh profile. The
+  // card of the extension matches nothing until it is installed.
+  await cards.or(none).first().waitFor(viewTimeout);
+
+  // The title is the package name, or the name of the marketplace entry with
+  // the package name in its `title` attribute.
+  const title = window.getByTitle(extensionName, { exact: true }).or(window.getByText(extensionName, { exact: true }));
+  const entry = cards.getByTestId("installed-extension-card").filter({ has: title });
+
+  return {
+    entry,
+    enabled: entry.getByTestId("extension-status").getByText("Enabled", { exact: true }),
+    // The source in the collapsed details names the directory, which is in the
+    // DOM while the details are collapsed.
+    inPlace: entry.getByTestId("extension-source").getByText(extensionDir, { exact: true }),
+    openMenu: () => entry.getByTestId("icon-for-extension-card-menu").click(),
+  };
+}
+
+/**
  * Uninstalls the extension from the Extensions page, from wherever it was
  * installed. An extension installed in place is forgotten, its directory
  * stays.
  */
-async function uninstallExtension(window: Page, row: Locator) {
+async function uninstallExtension(window: Page, { entry, openMenu }: InstalledEntry) {
   console.log(`uninstall ${extensionName}`);
-  await row.locator('[id^="menu-actions-for-installed-extensions-for-"]').click();
+  await openMenu();
   await window.locator(".MenuActions .MenuItem").getByText("Uninstall", { exact: true }).click();
   await window.getByTestId("confirmation-dialog").getByTestId("confirm").click();
-  await row.waitFor({ state: "detached", ...viewTimeout });
+  await entry.waitFor({ state: "detached", ...viewTimeout });
 }
 
 /**
@@ -478,27 +526,21 @@ async function uninstallExtension(window: Page, row: Locator) {
 export async function installExtension({ window }: AppSession, { reinstall = false } = {}) {
   await navigate(window, "/extensions");
 
-  const table = window.getByTestId("extensions-table");
-  const row = table.locator("tbody tr", { hasText: extensionName });
-  const enabled = row.locator("td").nth(2).getByText("Enabled", { exact: true });
+  const installed = await installedEntry(window);
 
-  // Once the extensions are discovered, the page shows the table, or a notice
-  // in its place when no extension is installed, as in a fresh profile.
-  await table.or(window.getByText("There are no extensions installed.", { exact: true })).waitFor(viewTimeout);
-
-  if (await row.count()) {
-    // An extension loaded in place reads "development" in the version column,
-    // with the directory in its title.
-    const inPlace = await row.locator(`[title="Loaded from ${extensionDir}"]`).count();
-
-    if (!reinstall && inPlace && (await enabled.count())) {
+  if (await installed.entry.count()) {
+    if (!reinstall && (await installed.inPlace.count()) && (await installed.enabled.count())) {
       console.log(`${extensionName} is installed from ${extensionDir}`);
 
       return;
     }
 
-    await uninstallExtension(window, row);
+    await uninstallExtension(window, installed);
   }
+
+  // A notification left by the uninstall or by a rebuild can cover the
+  // Install button.
+  await dismissNotifications(window);
 
   console.log(`install ${extensionDir}`);
   await window.getByPlaceholder("Name, URL, or path to a package or directory").fill(extensionDir);
@@ -507,9 +549,7 @@ export async function installExtension({ window }: AppSession, { reinstall = fal
   // A directory is loaded in place only after a confirmation.
   await window.getByTestId("confirmation-dialog").getByTestId("confirm").click(viewTimeout);
 
-  // The status column reads "Incompatible" if the host refuses
-  // `engines.freelens`.
-  await enabled.waitFor(viewTimeout);
+  await installed.enabled.waitFor(viewTimeout);
   await dismissNotifications(window);
 }
 
@@ -839,7 +879,8 @@ const runTimeout = { timeout: 3 * 60 * 1000 };
 // them in the bundle. The transcript renders a message of the user as a
 // bubble, an answer of the agent as a plain `div`, and an error with its Retry
 // button.
-const errorPageSelector = '[class*="_errorPage_"]';
+// The host's error view, which takes the place of a page that threw.
+const errorViewSelector = ".ErrorBoundary";
 const transcriptSelector = '[class*="_messages-container_"]';
 const sentMessageSelector = `${transcriptSelector} > [class*="_message-bubble_"]`;
 const answerSelector = `${transcriptSelector} > div:not([class])`;
@@ -849,7 +890,7 @@ const modelSelectSelector = '[class*="_text-input-select-box_"]';
 
 /**
  * Opens the chat page of the extension in the cluster frame, and waits for its
- * composer. Without it, fails with the error page that the extension's error
+ * composer. Without it, fails with the error view that the host's error
  * boundary shows in its place.
  */
 export async function openChat(frame: Frame): Promise<Locator> {
@@ -860,7 +901,7 @@ export async function openChat(frame: Frame): Promise<Locator> {
   try {
     await composer.waitFor(viewTimeout);
   } catch (error) {
-    const shown = await frame.locator(errorPageSelector).allInnerTexts();
+    const shown = await frame.locator(errorViewSelector).allInnerTexts();
 
     throw new Error(`The chat page shows no composer: ${shown.join("; ").replaceAll("\n", " ") || "nothing"}`, {
       cause: error,

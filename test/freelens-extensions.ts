@@ -60,6 +60,16 @@ export const Common = {
   },
 };
 
+// As the host's, for the shapes a failed request rejects with: an error or a
+// `Status` with a `code`, or an `Error` with one of them as its cause.
+function getStatusCode(error: unknown): number | undefined {
+  if (!error || typeof error !== "object") return undefined;
+
+  const { code, cause } = error as { code?: unknown; cause?: unknown };
+
+  return typeof code === "number" ? code : getStatusCode(cause);
+}
+
 // Minimal stand-in for the host's main extension base class: the lifecycle
 // methods are called by the tests themselves.
 class LensExtension {}
@@ -74,6 +84,7 @@ export const Main = {
     KubeJsonApi: {
       forCluster: vi.fn<(clusterId: string) => unknown>(),
     },
+    getStatusCode,
   },
   Shell: {
     getEnvironment: vi.fn<(clusterId?: string, options?: unknown) => Promise<Record<string, string>>>(),
