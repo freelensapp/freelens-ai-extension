@@ -69,6 +69,7 @@
     "@ai-sdk/openai",
     "@ai-sdk/openai-compatible",
     "@ai-sdk/provider",
+    "@freelensapp/agent-tools",
     "ai",
     "loglevel",
     "lucide-react",

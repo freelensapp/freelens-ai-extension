@@ -1,8 +1,8 @@
 // The two agents of the chat, each one `ToolLoopAgent` of the AI SDK, built per
 // run for the run's cluster and model:
 //
-// - the Freelens agent, with the Kubernetes tools of tools.ts, which act on the
-//   cluster of their typed context;
+// - the Freelens agent, with the Kubernetes tools of kubernetes-tools.ts, bound
+//   to the run's cluster;
 // - the MCP agent, with the tools of the cluster's MCP servers, which takes the
 //   place of the Freelens agent when MCP is enabled in the preferences.
 //
@@ -15,8 +15,8 @@ import { isStepCount, type LanguageModel, type ModelMessage, ToolLoopAgent, type
 import { stringify as stringifyYaml } from "yaml";
 import { withCustomAgentRules } from "../provider/agent-rules-provider";
 import { AGENT_PROMPT_TEMPLATE } from "../provider/prompt-template-provider";
-import { describeToolCall } from "./tools/kubernetes-resource";
-import { kubernetesToolApproval, kubernetesTools, kubernetesToolsContext } from "./tools/tools";
+import { describeToolCall } from "./tools/approval-request";
+import { buildKubernetesTools, type KubernetesToolsOptions, requiresApproval } from "./tools/kubernetes-tools";
 
 import type { AgentStream } from "./agent-service";
 import type { ApprovalDescription } from "./conversation";
@@ -48,21 +48,21 @@ export interface ChatAgent {
 const inputOf = (input: unknown): Record<string, unknown> =>
   typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
 
-/** The Freelens agent of a run on the given cluster. */
-export const buildFreelensAgent = (model: LanguageModel, clusterId: string): ChatAgent => {
+/** The Freelens agent of a run, on the cluster of the client. */
+export const buildFreelensAgent = (model: LanguageModel, options: KubernetesToolsOptions): ChatAgent => {
+  const tools = buildKubernetesTools(options);
   const agent = new ToolLoopAgent({
     model,
     instructions: withCustomAgentRules(AGENT_PROMPT_TEMPLATE),
-    tools: kubernetesTools,
-    // The cluster travels as the typed context of every tool, never in module
-    // state: two cluster frames run at once.
-    toolsContext: kubernetesToolsContext(clusterId),
-    toolApproval: kubernetesToolApproval(),
+    tools,
+    // Evaluated again by the AI SDK when an approval is answered.
+    toolApproval: ({ toolCall }) =>
+      requiresApproval(toolCall.toolName, inputOf(toolCall.input)) ? "user-approval" : undefined,
     stopWhen: isStepCount(MAX_STEPS),
   });
   return {
     kind: "freelens",
-    toolNames: new Set(Object.keys(kubernetesTools)),
+    toolNames: new Set(Object.keys(tools)),
     stream: async ({ messages, signal, onStepStart }) =>
       (await agent.stream({
         messages,
@@ -71,7 +71,7 @@ export const buildFreelensAgent = (model: LanguageModel, clusterId: string): Cha
       })) as unknown as AgentStream,
     // The current YAML of the object a write changes is loaded here, when the
     // request is built, and shown as a backup.
-    describeApproval: async ({ toolName, input }) => describeToolCall(toolName, inputOf(input), clusterId),
+    describeApproval: async ({ toolName, input }) => describeToolCall(toolName, inputOf(input), options.client),
   };
 };
 

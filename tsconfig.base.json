@@ -3,6 +3,7 @@
     "target": "ES2024",
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "customConditions": ["freelens-source"],
     "strict": true,
     "noImplicitAny": true,
     "noImplicitReturns": true,

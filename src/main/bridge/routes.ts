@@ -6,6 +6,7 @@ import type {
   ConversationRequest,
   ExplainRequest,
   ModelPricingResponse,
+  NamespaceView,
   ToolsResponse,
 } from "../../common/bridge/protocol";
 import type { AgentRuntime } from "../agents/agent-runtime";
@@ -49,10 +50,24 @@ const parseRunInput = (input: unknown): AgentRunInput => {
   throw new Error("The run input has an unknown kind.");
 };
 
-export const parseAgentRunRequest = (body: unknown): AgentRunRequest => ({
-  ...parseConversationRequest(body),
-  input: parseRunInput(requireRecord(body).input),
-});
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === "string");
+
+// The filter only informs the agent, so a run without a readable one goes on.
+const parseNamespaces = (value: unknown): NamespaceView | undefined =>
+  isRecord(value) && isStringArray(value.listed) && isStringArray(value.selected)
+    ? { listed: value.listed, selected: value.selected }
+    : undefined;
+
+export const parseAgentRunRequest = (body: unknown): AgentRunRequest => {
+  const record = requireRecord(body);
+  const namespaces = parseNamespaces(record.namespaces);
+  return {
+    ...parseConversationRequest(record),
+    input: parseRunInput(record.input),
+    ...(namespaces ? { namespaces } : {}),
+  };
+};
 
 export const parseExplainRequest = (body: unknown): ExplainRequest => {
   const record = requireRecord(body);

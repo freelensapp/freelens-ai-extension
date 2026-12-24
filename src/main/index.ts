@@ -38,7 +38,7 @@ export default class LensExtensionAiMain extends Main.LensExtension {
     preferencesStore.aiProxyPort = null;
     preferencesStore.aiProxyToken = token;
 
-    const runtime = new AgentRuntime();
+    const runtime = new AgentRuntime({ name: this.name, version: this.version });
     this.runtime = runtime;
     this.bridge = await startBridgeServer({
       token,
@@ -64,7 +64,8 @@ export default class LensExtensionAiMain extends Main.LensExtension {
     this.bridge = null;
     PreferencesStore.getInstanceOrCreate<PreferencesStore>().aiProxyPort = null;
     await bridge?.close();
-    // Stops the MCP servers, so a reload leaves no server process behind.
+    // Stops the MCP servers, kubectl and helm, so a reload leaves no process
+    // behind.
     const runtime = this.runtime;
     this.runtime = null;
     await runtime?.dispose();

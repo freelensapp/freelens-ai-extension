@@ -5,7 +5,7 @@
 // asserts what the tools would put on the wire and what it did.
 
 import { type ParsedUrlQuery, parse, stringify } from "node:querystring";
-import { Main } from "@freelensapp/extensions";
+import { Common, Main } from "@freelensapp/extensions";
 import { vi } from "vitest";
 
 export interface RecordedKubeRequest {
@@ -35,6 +35,8 @@ export const DISCOVERY = {
       { name: "pods/eviction", kind: "Eviction", namespaced: true },
       { name: "namespaces", kind: "Namespace", namespaced: false },
       { name: "events", kind: "Event", namespaced: true },
+      { name: "configmaps", kind: "ConfigMap", namespaced: true },
+      { name: "secrets", kind: "Secret", namespaced: true },
     ],
   },
   "/apis/apps/v1": {
@@ -181,7 +183,10 @@ export const createFakeKubeJsonApi = (
  */
 export const installFakeClusters = (clusters: Record<string, ReturnType<typeof createFakeKubeJsonApi>>) => {
   vi.mocked(Main.Catalog.getClusterById).mockImplementation(
-    (id: string) => (id in clusters ? { id } : undefined) as ReturnType<typeof Main.Catalog.getClusterById>,
+    (id: string) =>
+      (id in clusters
+        ? { id, name: id, status: Common.Clusters.ClusterConnectionStatus.CONNECTED }
+        : undefined) as ReturnType<typeof Main.Catalog.getClusterById>,
   );
   vi.mocked(Main.K8sApi.KubeJsonApi.forCluster).mockImplementation((id: string) => {
     const cluster = clusters[id];

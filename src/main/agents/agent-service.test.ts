@@ -1,3 +1,4 @@
+import { disposeKubeClient, getKubeClient, ProcessRegistry } from "@freelensapp/agent-tools";
 import { dynamicTool, jsonSchema } from "ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeKubeJsonApi, installFakeClusters } from "../../../test/kube-json-api";
@@ -16,7 +17,7 @@ import { buildFreelensAgent, buildMcpAgent } from "./agents";
 import { answerApproval, findPendingApprovals } from "./conversation";
 
 import type { LanguageModelV4Prompt } from "@ai-sdk/provider";
-import type { ModelMessage, ToolSet } from "ai";
+import type { LanguageModel, ModelMessage, ToolSet } from "ai";
 
 // The Kubernetes operator's case, scripted: the model asks for a patch, and
 // once it sees the result of the tool, answers with it. The real tool and its
@@ -29,11 +30,12 @@ const operatorScript = (prompt: LanguageModelV4Prompt) => {
   return [
     ...reasoningParts("The user wants three replicas."),
     ...textParts("I will scale it."),
-    toolCallPart("patchKubernetesResource", {
+    toolCallPart("freelens_patch_resource", {
+      apiVersion: "apps/v1",
       kind: "Deployment",
       name: "web",
       namespace: "default",
-      data: { spec: { replicas: 3 } },
+      patch: { spec: { replicas: 3 } },
     }),
     finishPart("tool-calls", usage(20, 4, 8, 2)),
   ];
@@ -61,7 +63,16 @@ beforeEach(() => {
   clusterA = createFakeKubeJsonApi({ "/apis/apps/v1/namespaces/default/deployments/web": WEB });
   clusterB = createFakeKubeJsonApi({ "/apis/apps/v1/namespaces/default/deployments/web": WEB });
   installFakeClusters({ "cluster-a": clusterA, "cluster-b": clusterB });
+  disposeKubeClient("cluster-a");
+  disposeKubeClient("cluster-b");
 });
+
+const buildAgent = (model: LanguageModel, clusterId: string) =>
+  buildFreelensAgent(model, {
+    client: getKubeClient(clusterId),
+    appContext: { extension: { name: "ai", version: "1.0.0" } },
+    registry: new ProcessRegistry(),
+  });
 
 // Runs the Freelens agent on the cluster and returns its events and the
 // conversation it stored.
@@ -69,7 +80,7 @@ const run = async (clusterId: string, messages: ModelMessage[], signal = new Abo
   let saved: ModelMessage[] | undefined;
   const events = await collect(
     runAgent({
-      agent: buildFreelensAgent(scriptedModel(operatorScript), clusterId),
+      agent: buildAgent(scriptedModel(operatorScript), clusterId),
       messages,
       signal,
       save: (conversation) => {
@@ -99,18 +110,19 @@ describe("runAgent", () => {
       value: expect.objectContaining({
         question: "Do you want to approve this action?",
         options: ["yes", "no"],
-        actionToApprove: expect.objectContaining({ action: "PATCH DEPLOYMENT", name: "web" }),
+        actionToApprove: { action: "PATCH DEPLOYMENT" },
+        actionString: expect.stringContaining("name: web"),
         resourcesString: expect.stringContaining("name: web"),
       }),
     });
     expect(patches(clusterB)).toEqual([]);
     // The approval waits in the stored conversation, also after a restart.
-    expect(findPendingApprovals(first.saved)).toMatchObject([{ toolName: "patchKubernetesResource" }]);
+    expect(findPendingApprovals(first.saved)).toMatchObject([{ toolName: "freelens_patch_resource" }]);
 
     const resumed = await run("cluster-b", answered(first.saved, true));
 
     expect(resumed.events.some((event) => event.type === "interrupt")).toBe(false);
-    expect(textOf(resumed.events)).toContain("operator saw: Deployment patched successfully");
+    expect(textOf(resumed.events)).toContain('operator saw: Patched Deployment "web"');
     expect(patches(clusterB)).toEqual([
       expect.objectContaining({
         path: "/apis/apps/v1/namespaces/default/deployments/web",
@@ -146,15 +158,15 @@ describe("runAgent", () => {
     const first = await run("cluster-a", PROMPT);
     const resumed = await run("cluster-a", answered(first.saved, true));
 
-    expect(textOf(resumed.events)).toBe("operator saw: Deployment patched successfully\n");
+    expect(textOf(resumed.events)).toBe('operator saw: Patched Deployment "web" in namespace "default".\n');
 
     const loop = await collect(
       runAgent({
-        agent: buildFreelensAgent(
+        agent: buildAgent(
           scriptedModel((prompt) =>
             prompt.at(-1)?.role === "tool"
               ? [...textParts("default"), finishPart("stop")]
-              : [...textParts("Looking."), toolCallPart("getNamespaces", {}), finishPart("tool-calls")],
+              : [...textParts("Looking."), toolCallPart("freelens_cluster_version", {}), finishPart("tool-calls")],
           ),
           "cluster-a",
         ),
@@ -167,7 +179,7 @@ describe("runAgent", () => {
   });
 
   it("ends with an explanation when the model calls a tool that does not exist", async () => {
-    const agent = buildFreelensAgent(
+    const agent = buildAgent(
       scriptedModel(() => [toolCallPart("runCommand", { command: "kubectl get pods" }), finishPart("tool-calls")]),
       "cluster-a",
     );
@@ -187,7 +199,7 @@ describe("runAgent", () => {
     await expect(
       collect(
         runAgent({
-          agent: buildFreelensAgent(scriptedModel(operatorScript), "cluster-a"),
+          agent: buildAgent(scriptedModel(operatorScript), "cluster-a"),
           messages: PROMPT,
           signal: controller.signal,
           save,

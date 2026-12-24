@@ -53,8 +53,8 @@
       "minimumReleaseAge": "25 hours"
     },
     {
-      "description": "No delay for @freelensapp/extensions, which pnpm-workspace.yaml excludes from minimumReleaseAge.",
-      "matchPackageNames": ["@freelensapp/extensions"],
+      "description": "No delay for @freelensapp/extensions and @freelensapp/agent-tools, which pnpm-workspace.yaml excludes from minimumReleaseAge.",
+      "matchPackageNames": ["@freelensapp/extensions", "@freelensapp/agent-tools"],
       "minimumReleaseAge": "0 days"
     },
     {

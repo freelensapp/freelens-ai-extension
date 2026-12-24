@@ -111,7 +111,7 @@ describe.skipIf(!(await appReady({ cluster: true })))("chat and menu items", () 
 
     const tools = await showTools(frame);
 
-    await tools.getByText(/^getNamespaces - /).waitFor();
+    await tools.getByText(/^freelens_resources - /).waitFor();
     await hideTools(frame);
   });
 
@@ -148,7 +148,7 @@ describe.skipIf(!(await appReady({ cluster: true })))("chat and menu items", () 
 
       const answer = await askAgent(
         frame,
-        "List the names of the namespaces of this cluster, one per line, with the getNamespaces tool.",
+        "List the names of the namespaces of this cluster, one per line, with the freelens_resources tool.",
         "integration-tests",
       );
 

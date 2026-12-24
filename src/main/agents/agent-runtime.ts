@@ -6,6 +6,7 @@
 // lasts between runs is the conversation, stored per cluster, agent and
 // conversation in `AgentStateStore`, and the MCP servers of each cluster.
 
+import { disposeKubeClient, type ExtensionInfo, getKubeClient, ProcessRegistry } from "@freelensapp/agent-tools";
 import { Main } from "@freelensapp/extensions";
 import { compareStructural, reaction } from "mobx";
 import { checkpointNamespace } from "../../common/agent/checkpoint-namespace";
@@ -29,7 +30,7 @@ import {
 } from "./conversation";
 import { describeAgentError } from "./describe-error";
 import { useSessionCompactionService } from "./session-compaction-service";
-import { toolFunctionDescriptions } from "./tools/tools";
+import { kubernetesToolDescriptions } from "./tools/kubernetes-tools";
 
 import type { LanguageModel, ModelMessage } from "ai";
 
@@ -38,6 +39,7 @@ import type {
   CompactResponse,
   ConversationRequest,
   ExplainRequest,
+  NamespaceView,
   ToolDescription,
 } from "../../common/bridge/protocol";
 import type { StoredAgentMessage } from "../../common/store/agent-state-store";
@@ -46,8 +48,12 @@ export class AgentRuntime {
   private readonly log = useLog("AgentRuntime").log;
   private readonly preferencesStore = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
   private readonly disposers: (() => void)[];
+  // The kubectl and helm that the tools of all runs have started.
+  private readonly processes = new ProcessRegistry();
 
   constructor(
+    // What the agent tells about this extension when it is asked.
+    private readonly extension: ExtensionInfo,
     private readonly mcpClients: McpClients = new McpClients(),
     // The model of the preferences, read for every request; a test passes a
     // mock model.
@@ -71,11 +77,12 @@ export class AgentRuntime {
     ];
   }
 
-  /** Stops the MCP servers and the reactions; called from `onDeactivate`. */
+  /** Stops the MCP servers, kubectl, helm and the reactions; called from `onDeactivate`. */
   async dispose(): Promise<void> {
     for (const dispose of this.disposers) {
       dispose();
     }
+    this.processes.killAll();
     await this.mcpClients.closeAll();
   }
 
@@ -102,21 +109,28 @@ export class AgentRuntime {
     );
   }
 
-  private async buildAgent(clusterId: string, kind: AgentKind): Promise<ChatAgent> {
+  private async buildAgent(clusterId: string, kind: AgentKind, namespaces?: NamespaceView): Promise<ChatAgent> {
     if (kind === "mcp") {
       // The tools call the servers that are running now; the servers keep
       // running for the next run of the cluster.
       const tools = await this.mcpClients.getTools(clusterId, this.preferencesStore.mcpConfiguration);
       return buildMcpAgent(this.getModel(), tools);
     }
-    return buildFreelensAgent(this.getModel(), clusterId);
+    // The library caches a client per cluster id; a run starts with one of the
+    // cluster as Freelens has it now.
+    disposeKubeClient(clusterId);
+    return buildFreelensAgent(this.getModel(), {
+      client: getKubeClient(clusterId),
+      appContext: { extension: this.extension, namespaces },
+      registry: this.processes,
+    });
   }
 
   private describeError(error: unknown) {
     return new Error(describeAgentError(error, this.preferencesStore.openAIBaseUrl || DEFAULT_OPENAI_BASE_URL));
   }
 
-  async *run({ clusterId, conversationId, input }: AgentRunRequest, signal: AbortSignal) {
+  async *run({ clusterId, conversationId, input, namespaces }: AgentRunRequest, signal: AbortSignal) {
     try {
       const kind = this.activeKind;
       const stored = this.loadConversation(clusterId, kind, conversationId);
@@ -134,7 +148,7 @@ export class AgentRuntime {
       } else {
         messages = trimHistory([...closeUnfinishedCalls(stored), ...promptMessages(input)]);
       }
-      const agent = await this.buildAgent(clusterId, kind);
+      const agent = await this.buildAgent(clusterId, kind, namespaces);
       if (input.kind === "resume") {
         // The calls of a step are asked about one by one, and run once the last
         // one is answered.
@@ -203,6 +217,6 @@ export class AgentRuntime {
         description: typeof description === "string" ? description : "",
       }));
     }
-    return toolFunctionDescriptions.map(({ name, description }) => ({ name, description }));
+    return kubernetesToolDescriptions();
   }
 }

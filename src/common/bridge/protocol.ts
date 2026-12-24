@@ -48,8 +48,18 @@ export type AgentRunInput =
   // answers: a repeated answer never reaches the approval that came after it.
   | { kind: "resume"; answer: string; approvalId: string };
 
+// The namespace filter of the cluster frame, which only the renderer knows.
+export interface NamespaceView {
+  // The namespaces the filter offers.
+  listed: string[];
+  // The selected ones; empty when all are.
+  selected: string[];
+}
+
 export interface AgentRunRequest extends ConversationRequest {
   input: AgentRunInput;
+  // What the user means by "the selected namespaces".
+  namespaces?: NamespaceView;
 }
 
 export interface ExplainRequest {

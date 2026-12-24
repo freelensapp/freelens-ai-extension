@@ -19,6 +19,7 @@ export interface PreferencesModel {
   models: CustomModel[];
   mcpEnabled: boolean;
   mcpConfiguration: string;
+  secretsRequireApproval: boolean;
   podLogsRequireApproval: boolean;
   podLogsTailLines: number;
   customAgentRules: string;
@@ -47,6 +48,9 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
   models: CustomModel[] = [...DEFAULT_MODELS];
   mcpEnabled: boolean = false;
   mcpConfiguration: string = "";
+  // When enabled, reading the values of Secrets goes through the approval gate:
+  // what the agent reads is sent to the model's provider. Enabled by default.
+  secretsRequireApproval: boolean = true;
   // When enabled, reading pod logs goes through the human-in-the-loop approval
   // gate (logs can contain secrets/PII). Enabled by default.
   podLogsRequireApproval: boolean = true;
@@ -74,6 +78,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
         selectedModel: DEFAULT_SELECTED_MODEL,
         models: [...DEFAULT_MODELS],
         mcpEnabled: false,
+        secretsRequireApproval: true,
         podLogsRequireApproval: true,
         podLogsTailLines: DEFAULT_POD_LOGS_TAIL_LINES,
         customAgentRules: "",
@@ -108,6 +113,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
       models: observable,
       mcpEnabled: observable,
       mcpConfiguration: observable,
+      secretsRequireApproval: observable,
       podLogsRequireApproval: observable,
       podLogsTailLines: observable,
       customAgentRules: observable,
@@ -134,6 +140,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
     this.selectedModel = resolveSelectedModel(this.models, preferencesModel.selectedModel);
     this.mcpEnabled = preferencesModel.mcpEnabled;
     this.mcpConfiguration = preferencesModel.mcpConfiguration;
+    this.secretsRequireApproval = preferencesModel.secretsRequireApproval ?? true;
     this.podLogsRequireApproval = preferencesModel.podLogsRequireApproval ?? true;
     this.podLogsTailLines =
       typeof preferencesModel.podLogsTailLines === "number" && preferencesModel.podLogsTailLines > 0
@@ -160,6 +167,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
       models: toJS(this.models),
       mcpEnabled: this.mcpEnabled,
       mcpConfiguration: this.mcpConfiguration,
+      secretsRequireApproval: this.secretsRequireApproval,
       podLogsRequireApproval: this.podLogsRequireApproval,
       podLogsTailLines: this.podLogsTailLines,
       customAgentRules: this.customAgentRules,

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createFakeKubeJsonApi, installFakeClusters } from "../../../test/kube-json-api";
 import { finishPart, messageText, scriptedModel, textParts, toolCallPart } from "../../../test/mock-language-model";
 import { BRIDGE_TOKEN_HEADER, BridgeRoute } from "../../common/bridge/protocol";
 import { readSseEvents } from "../../common/bridge/sse";
@@ -11,14 +12,13 @@ import type { AgentRunRequest, ApprovalRequest } from "../../common/bridge/proto
 
 // The model of a real runtime, scripted: it asks to delete a pod when the
 // prompt names pods, which waits on the user's approval before anything runs,
-// and otherwise answers with what it saw last. The tool acts on a cluster
-// Freelens does not know, so it answers with a message and sends nothing.
+// and otherwise answers with what it saw last.
 const model = () =>
   scriptedModel((prompt) => {
     const last = prompt.at(-1);
     if (last?.role === "user" && messageText(last).includes("pods")) {
       return [
-        toolCallPart("deletePod", { name: "web-1", namespace: "default", mode: "evict" }),
+        toolCallPart("freelens_delete_pod", { name: "web-1", namespace: "default", mode: "evict" }),
         finishPart("tool-calls"),
       ];
     }
@@ -53,6 +53,14 @@ describe("parseAgentRunRequest", () => {
         input: { kind: "resume", answer: "yes", approvalId: "a1" },
       }).input,
     ).toEqual({ kind: "resume", answer: "yes", approvalId: "a1" });
+  });
+
+  it("reads the namespace filter, and leaves out one it cannot read", () => {
+    const run = { clusterId: "c1", conversationId: "t1", input: { kind: "message", text: "hi" } };
+    const namespaces = { listed: ["a", "b"], selected: ["a"] };
+
+    expect(parseAgentRunRequest({ ...run, namespaces }).namespaces).toEqual(namespaces);
+    expect(parseAgentRunRequest({ ...run, namespaces: { listed: "a" } })).not.toHaveProperty("namespaces");
   });
 
   it.each([
@@ -101,7 +109,7 @@ describe("createBridgeRoutes over HTTP", () => {
     }),
     compact: vi.fn(async () => ({ summary: "short", contextTokens: 2 })),
     clear: vi.fn(async () => ({})),
-    tools: vi.fn(async () => [{ name: "getNamespaces", description: "Get all namespaces" }]),
+    tools: vi.fn(async () => [{ name: "freelens_resources", description: "Get all namespaces" }]),
   });
 
   const start = async (runtime: ReturnType<typeof fakeRuntime>) => {
@@ -175,7 +183,8 @@ describe("createBridgeRoutes over HTTP", () => {
 
     const startRuntime = async () => {
       const agentModel = model();
-      runtime = new AgentRuntime(undefined, () => agentModel);
+      installFakeClusters({ c1: createFakeKubeJsonApi() });
+      runtime = new AgentRuntime({ name: "ai", version: "1.0.0" }, undefined, () => agentModel);
       bridge = await startBridgeServer({
         token: TOKEN,
         routes: createBridgeRoutes({ runtime, fetchModelPricing: async () => ({}) }),
@@ -205,7 +214,7 @@ describe("createBridgeRoutes over HTTP", () => {
       expect(approvalId).not.toBe("");
       const resumed = await run(base, { kind: "resume", answer: "yes", approvalId });
 
-      expect(textOf(resumed)).toContain('tool saw: The cluster "c1" of this chat is not known to Freelens.');
+      expect(textOf(resumed)).toContain('tool saw: Evicted pod "web-1"');
       expect(resumed.at(-1)).toEqual({ type: "done" });
     });
 
@@ -239,7 +248,7 @@ describe("createBridgeRoutes over HTTP", () => {
     expect(await (await post(base, BridgeRoute.clear, { clusterId: "c1", conversationId: "t1" })).json()).toEqual({});
     expect(runtime.clear).toHaveBeenCalledWith({ clusterId: "c1", conversationId: "t1" });
     expect(await (await get(`${BridgeRoute.tools}?clusterId=c1`)).json()).toEqual({
-      tools: [{ name: "getNamespaces", description: "Get all namespaces" }],
+      tools: [{ name: "freelens_resources", description: "Get all namespaces" }],
     });
     expect(await (await get(BridgeRoute.modelPricing)).json()).toEqual({
       "gpt-5.5": { inputCostPerToken: 1, outputCostPerToken: 2 },

@@ -197,6 +197,9 @@ importers:
       '@ai-sdk/provider':
         specifier: ^4.0.43
         version: 4.0.43
+      '@freelensapp/agent-tools':
+        specifier: ^0.2.0
+        version: 0.2.0(@freelensapp/extensions@2.2.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(electron@44.13.3(supports-color@8.1.1))(mobx-react@10.0.4(mobx@7.1.8)(react@19.3.1))(mobx@7.1.8)(monaco-editor@0.58.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1))(zod@4.6.7)
       '@freelensapp/extensions':
         specifier: 2.2.0
         version: 2.2.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(electron@44.13.3(supports-color@8.1.1))(mobx-react@10.0.4(mobx@7.1.8)(react@19.3.1))(mobx@7.1.8)(monaco-editor@0.58.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)
@@ -585,6 +588,13 @@ packages:
 
   '@floating-ui/utils@0.2.9':
     resolution: {integrity: sha512-MDWhGtE+eHw5JW7lq4qhc5yRLS11ERl1c7Z6Xd0a58DozHES6EnNNwUWbMiG4J9Cgj053Bhk8zvlhFYKVhULwg==}
+
+  '@freelensapp/agent-tools@0.2.0':
+    resolution: {integrity: sha512-zQLyt1+MLaukJeMIZvHM+wrFWDrGyXGO4pJ7+rI6ilRQchLbFuvkcZ3SG3bi9cHM61rpKo4WROP35IGIQoPVFA==}
+    engines: {node: '>= 24.0.0'}
+    peerDependencies:
+      '@freelensapp/extensions': ^2.0.0
+      zod: ^4.0.0
 
   '@freelensapp/extensions@2.2.0':
     resolution: {integrity: sha512-52WtQVqYPVRzDAREwj9d+3gwl76ikFO0hgJM9IoQqDpcWS5ASRaYcpb+x8J+hPWem0sIFQtR5UXnEP6qaGfPkw==}
@@ -2637,6 +2647,12 @@ snapshots:
       '@floating-ui/utils': 0.2.9
 
   '@floating-ui/utils@0.2.9': {}
+
+  '@freelensapp/agent-tools@0.2.0(@freelensapp/extensions@2.2.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(electron@44.13.3(supports-color@8.1.1))(mobx-react@10.0.4(mobx@7.1.8)(react@19.3.1))(mobx@7.1.8)(monaco-editor@0.58.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1))(zod@4.6.7)':
+    dependencies:
+      '@freelensapp/extensions': 2.2.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(electron@44.13.3(supports-color@8.1.1))(mobx-react@10.0.4(mobx@7.1.8)(react@19.3.1))(mobx@7.1.8)(monaco-editor@0.58.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)
+      yaml: 2.9.1
+      zod: 4.6.7
 
   '@freelensapp/extensions@2.2.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(electron@44.13.3(supports-color@8.1.1))(mobx-react@10.0.4(mobx@7.1.8)(react@19.3.1))(mobx@7.1.8)(monaco-editor@0.58.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)':
     dependencies:

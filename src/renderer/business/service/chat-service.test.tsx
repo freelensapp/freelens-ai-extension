@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { Renderer } from "@freelensapp/extensions";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BridgeRoute } from "../../../common/bridge/protocol";
@@ -10,8 +11,6 @@ import { ApplicationContextProvider, useApplicationStatusStore } from "../../con
 import { IS_CONVERSATION_INTERRUPTED_KEY } from "../../context/chat-session-storage";
 import { getTextMessage } from "../objects/message-object-provider";
 import useChatService from "./chat-service";
-
-import type { Renderer } from "@freelensapp/extensions";
 
 import type { AgentRunEvent, AgentRunRequest, ApprovalRequest } from "../../../common/bridge/protocol";
 
@@ -112,6 +111,22 @@ describe("useChatService", () => {
 
     await waitFor(() => expect(runRequests).toHaveLength(2));
     expect(runRequests[1]?.input).toEqual({ kind: "resume", answer: "hello", approvalId: "approval-1" });
+  });
+
+  it("sends the namespace filter of the cluster frame with a run", async () => {
+    const { namespaceStore } = Renderer.K8sApi;
+    renderChat();
+
+    fireEvent.click(screen.getByRole("button", { name: "Say hello" }));
+    await waitFor(() => expect(runRequests).toHaveLength(1));
+    // With nothing selected the store gives every namespace as selected.
+    expect(runRequests[0]?.namespaces).toEqual({ listed: ["default", "kube-system"], selected: [] });
+
+    vi.spyOn(namespaceStore, "areAllSelectedImplicitly", "get").mockReturnValue(false);
+    vi.spyOn(namespaceStore, "contextNamespaces", "get").mockReturnValue(["default"]);
+    fireEvent.click(screen.getByRole("button", { name: "Say hello" }));
+    await waitFor(() => expect(runRequests).toHaveLength(2));
+    expect(runRequests[1]?.namespaces?.selected).toEqual(["default"]);
   });
 
   it("answers every approval by its own id when approvals are bypassed", async () => {

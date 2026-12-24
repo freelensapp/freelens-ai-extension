@@ -6,7 +6,7 @@ import { dsmlToolCallMiddleware } from "./dsml-middleware";
 import type { LanguageModelV4StreamPart } from "@ai-sdk/provider";
 
 const LEAKED =
-  'Listing them.<｜｜DSML｜｜tool_calls><｜｜DSML｜｜invoke name="listKubernetesResources">' +
+  'Listing them.<｜｜DSML｜｜tool_calls><｜｜DSML｜｜invoke name="freelens_resources">' +
   '<｜｜DSML｜｜parameter name="kind" string="true">Pod</｜｜DSML｜｜parameter></｜｜DSML｜｜invoke></｜｜DSML｜｜tool_calls>';
 
 // The parts of one streamed model call through the middleware.
@@ -30,7 +30,7 @@ describe("dsmlToolCallMiddleware", () => {
     ]);
     const toolCalls = parts.filter((part) => part.type === "tool-call");
     expect(toolCalls).toEqual([
-      expect.objectContaining({ toolName: "listKubernetesResources", input: JSON.stringify({ kind: "Pod" }) }),
+      expect.objectContaining({ toolName: "freelens_resources", input: JSON.stringify({ kind: "Pod" }) }),
     ]);
     expect((toolCalls[0] as { toolCallId: string }).toolCallId).toMatch(/^dsml_/);
     expect(parts.at(-1)).toMatchObject({ type: "finish", finishReason: { unified: "tool-calls" } });
@@ -52,9 +52,9 @@ describe("dsmlToolCallMiddleware", () => {
     ]);
     expect(plain.at(-1)).toMatchObject({ finishReason: { unified: "stop" } });
 
-    const structured = await streamThrough([toolCallPart("getNamespaces", {}), finishPart("tool-calls")]);
+    const structured = await streamThrough([toolCallPart("freelens_cluster_version", {}), finishPart("tool-calls")]);
     expect(structured.filter((part) => part.type === "tool-call")).toEqual([
-      expect.objectContaining({ toolName: "getNamespaces", toolCallId: "call-1" }),
+      expect.objectContaining({ toolName: "freelens_cluster_version", toolCallId: "call-1" }),
     ]);
   });
 
@@ -67,6 +67,6 @@ describe("dsmlToolCallMiddleware", () => {
       prompt: "pods?",
     });
 
-    expect(await result.toolCalls).toMatchObject([{ toolName: "listKubernetesResources", input: { kind: "Pod" } }]);
+    expect(await result.toolCalls).toMatchObject([{ toolName: "freelens_resources", input: { kind: "Pod" } }]);
   });
 });

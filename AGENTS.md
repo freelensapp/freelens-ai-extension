@@ -56,7 +56,9 @@ install scripts that is not listed there fails `pnpm install`, so add it with
 `SKILL.md` for coding agents that the package ships: it is an instruction of a
 third party to the agent, and the build does not need it. `@freelensapp/extensions` is excluded from
 `minimumReleaseAge`, because a Freelens release is adopted on the day it is
-published, together with the stack it was built with. `electron` is excluded
+published, together with the stack it was built with. So is
+`@freelensapp/agent-tools`, our own library, released for the extensions that
+use it. `electron` is excluded
 too, every version of it, as in Freelens, which takes the security releases of
 Chromium and Node that Electron ships as soon as they are out: Renovate
 proposes the version as soon as Freelens has it on `main`, and `pnpm install`
@@ -117,7 +119,7 @@ pnpm clean:all            # Clean everything (dist, dts, node_modules, tgz)
 src/
   main/index.ts                  # Extension entry point (main process, ESM): stores, bridge lifecycle
   main/agents/                   # AI SDK agents, approvals, stored conversations, compaction, Explain, AgentRuntime
-  main/agents/tools/             # Kubernetes tools, by path through KubeJsonApi.forCluster
+  main/agents/tools/             # Adapter of the tools of @freelensapp/agent-tools, what needs an approval and how it is shown
   main/bridge/                   # Local HTTP/SSE bridge server and its routes
   main/mcp/                      # MCP servers of the preferences, one client per cluster
   main/provider/                 # Chat models, prompts, model pricing
@@ -146,8 +148,8 @@ Build output goes to `dist/`: `dist/main.js`, `dist/renderer.js` and
 `dist/renderer.css`, the entries `package.json` names.
 
 The extension presents no custom resource and has no `KubeObject` model of its
-own: the agents reach every kind by path from main (see "Runs and their
-cluster"), and the views use the host's `KubeEvent` only. So
+own: the agents reach every kind by path from main (see "The
+Kubernetes tools"), and the views use the host's `KubeEvent` only. So
 `customResources` of the renderer extension is not set.
 
 ## Renderer Components
@@ -262,22 +264,24 @@ mechanism; this is the list to check a change against.
   too, so nothing fails: an agent there would hold the API key in the
   renderer, call the endpoint without the host's proxy, and could not start an
   MCP server ("Agents and the Bridge").
-- **The cluster from the tool context.** A tool reads its cluster from its
-  typed `context` (`toolsContext`, set per run), never from module state: two
-  cluster frames run at once, and a module-level cluster sends one chat's
-  request to the other's cluster ("Runs and their cluster").
-- **A write asks before it runs.** A tool that changes the cluster has an
-  entry in `kubernetesToolApproval()` of `tools.ts`; without one the AI SDK
-  runs it as soon as the model calls it, and the chat shows no approval
-  ("Runs and their cluster").
+- **The cluster from the request.** The tools of a run are built for it, bound
+  to the client of the request's cluster, never to module state: two cluster
+  frames run at once, and a module-level cluster sends one chat's request to
+  the other's cluster ("The Kubernetes tools").
+- **A write asks before it runs.** The tools of the library never ask.
+  `requiresApproval()` of `kubernetes-tools.ts` decides for every call, and a
+  call it lets through runs as soon as the model makes it, without an approval
+  in the chat ("The Kubernetes tools").
+- **A masked Secret goes to the chat only.** The tool runs with the input of the
+  model. With the masked one the masks would be written to the cluster, and
+  nothing would report it ("The Kubernetes tools").
+- **The condition `freelens-source` in three configs.** Without it the bundle and
+  the tests read the JavaScript of `@freelensapp/agent-tools`, without a word
+  ("The Kubernetes tools").
 - **One file per entry.** The builds set `codeSplitting: false`: a bundled
   library that imports a module dynamically (the AI SDK imports
   `@vercel/oidc` that way) would otherwise add a chunk next to `dist/main.js`,
   which a directory install loads but the host does not watch ("Build").
-- **Kubernetes requests through `clusterApiFor()`.** Its client leaves out
-  an unset query value; the host's `forCluster` client sends it empty, and
-  the API server reads an empty boolean parameter as `true` ("Runs and their
-  cluster").
 - **HTTP from main through `Main.Util.fetch`.** The global `fetch`, or a
   bundled client's default one, works too, but ignores the user's proxy and
   certificate preferences ("HTTP from main").
@@ -354,6 +358,8 @@ includes `@freelensapp/extensions`, a shim of three lines that reads `Common`,
 `Main` and `Renderer` off the same global; it must not be mapped. The host
 installs no dependencies of an extension, so whatever the code needs at
 runtime and the host does not provide has to be in the bundle.
+`@freelensapp/agent-tools` is bundled into main from its TypeScript ("The
+Kubernetes tools").
 
 Every library is a devDependency, bundled or not. A bundled library that
 Freelens does not have in its catalog is named in two more places: in
@@ -372,7 +378,8 @@ since that rule takes every other version from the Freelens catalog.
   has no `process`.
 - **Main**: Node builtins (`node:*` and bare) and `electron` stay external.
   Bundled packages resolve with Vite's server conditions, so main gets their
-  Node builds rather than their browser builds. Main is built for Rolldown's
+  Node builds rather than their browser builds; the condition `freelens-source`
+  comes before them. Main is built for Rolldown's
   `node` platform (`build.rolldownOptions.platform`), the renderer for
   `browser`, the default of a Vite client build. A bundled CommonJS package
   `require()`s the builtins, and an ES module has no `require`: for the
@@ -561,16 +568,19 @@ loaded, so it throws under Vitest. `vitest.config.ts` aliases the package to
 an in-memory `Common.Store.ExtensionStore` (a singleton per class, with
 `resetInstance()` between tests), an empty `Main.LensExtension`, whose
 lifecycle methods a test calls itself, `vi.fn()` stand-ins for
-`Common.logger`, `Main.Catalog.getClusterById`,
-`Main.K8sApi.KubeJsonApi.forCluster`, `Main.Shell.getEnvironment`,
-`Main.Util.fetch`, `Renderer.Catalog.getActiveCluster` and the terminal of
+`Common.logger`, `Common.App`, `Main.Catalog.getClusterById`,
+`Main.K8sApi.KubeJsonApi.forCluster`, `Main.Shell`,
+`Main.Util.fetch`, `Renderer.Catalog.getActiveCluster`, the namespace store and
+the terminal of
 `Renderer.Component`, and plain DOM stand-ins for the host components the views
 render (`Button`, `Icon`, `Input`, `Switch`, `HorizontalLine`, `MonacoEditor`,
 which shows its value as text, and `Select`, a button per option and one that
 clears it with `null`). Extend it
 when a test needs
 more of the host; it is runtime only, the types stay the real declaration's.
-knip does not follow the alias, so the stub is an entry of `knip.jsonc`.
+knip does not follow the alias, so the stub is an entry of `knip.jsonc`. Vitest
+loads a package from `node_modules` as it is, where no alias applies, so
+`server.deps.inline` names `@freelensapp/agent-tools`, which imports the shim too.
 
 `test/kube-json-api.ts` is a stand-in `KubeJsonApi` for the Kubernetes tools:
 it answers a GET from a map of paths (the discovery documents included),
@@ -733,7 +743,7 @@ either process:
   its menu.
 - With a model endpoint, the same session sets its base URL, key and model in
   the preferences, selects the model in the composer, clears the chat, and
-  sends a prompt that needs the `getNamespaces` tool: the answer has to name
+  sends a prompt that needs the `freelens_resources` tool: the answer has to name
   `integration-tests`. "Explain" of the event then sends the event's message,
   and the run has to end with an answer and no error. Each clears the chat
   first, which also clears the conversation of the agents in main.
@@ -1062,10 +1072,9 @@ executed, the step ends with a `tool-approval-request` part, and the run ends
 with an `interrupt` event. The answer is a `tool-approval-response` that the
 next run appends to the conversation (`conversation.ts`); the SDK then executes
 an approved call, or reports a denied one to the model as `execution-denied`,
-before the next model call. A `denied` status with a reason refuses a call at
-once without asking, which a write that would fail before it reaches the
-cluster gets (`refuseBeforeApproval`). The SDK evaluates the approval again
-when the answer comes, and only a `denied` result then overrides the user.
+before the next model call. The SDK evaluates the approval again when the
+answer comes, and only a `denied` result, which this extension never gives, then
+overrides the user.
 Several calls of one step that wait together are asked about one by one: a
 `resume` answers one, and the run ends at once with the `interrupt` of the next
 (`pendingApprovalEvent`), without a call of the model. The approved ones run
@@ -1111,14 +1120,14 @@ The caller's `Origin` is reflected, not `*`: the frames are served from
 a wrong method `405`, and a failure before a stream starts `500` with
 `{ "error": message }`.
 
-| Route                 | Request                                | Answer                                       |
-| --------------------- | -------------------------------------- | -------------------------------------------- |
-| `POST /agent/run`     | `{ clusterId, conversationId, input }` | SSE of run events                            |
-| `POST /agent/explain` | `{ clusterId, text }`                  | SSE of `text` events                         |
-| `POST /agent/compact` | `{ clusterId, conversationId }`        | `{ summary, contextTokens }`                 |
-| `POST /agent/clear`   | `{ clusterId, conversationId }`        | `{}`                                         |
-| `GET /agent/tools`    | `?clusterId=`                          | `{ tools: [{ name, description }] }`         |
-| `GET /model/pricing`  |                                        | the pricing of the models of the preferences |
+| Route                 | Request                                             | Answer                                       |
+| --------------------- | --------------------------------------------------- | -------------------------------------------- |
+| `POST /agent/run`     | `{ clusterId, conversationId, input, namespaces? }` | SSE of run events                            |
+| `POST /agent/explain` | `{ clusterId, text }`                               | SSE of `text` events                         |
+| `POST /agent/compact` | `{ clusterId, conversationId }`                     | `{ summary, contextTokens }`                 |
+| `POST /agent/clear`   | `{ clusterId, conversationId }`                     | `{}`                                         |
+| `GET /agent/tools`    | `?clusterId=`                                       | `{ tools: [{ name, description }] }`         |
+| `GET /model/pricing`  |                                                     | the pricing of the models of the preferences |
 
 The `input` of a run is `{ kind: "message", text, summary? }`, a prompt, where
 `summary` seeds a just compacted session, or `{ kind: "resume", answer, approvalId }`,
@@ -1164,53 +1173,77 @@ that it may or may not have been applied, and is never run again.
 A new route or event goes into `protocol.ts` first, with the parser in
 `routes.ts` and a test over HTTP in `routes.test.ts`.
 
-### Runs and their cluster
+### The Kubernetes tools
 
-The cluster id of a request travels as the typed context of every Kubernetes
-tool: each declares `contextSchema: { clusterId }`, and the agent of a run gets
-`toolsContext` with the request's cluster for every tool
-(`kubernetesToolsContext`). The AI SDK hands a tool its own `context` in the
-options of `execute`, and the tools (`src/main/agents/tools/`) read the cluster
-there: `cluster-api.ts` checks it with `Main.Catalog.getClusterById` and returns the
-host's `Main.K8sApi.KubeJsonApi.forCluster` client; without a cluster, or with
-one Freelens does not know, a tool answers the model with a message and sends
-nothing. Never read the cluster from a module-level variable: two cluster
-frames run at once.
+The tools of the Freelens agent are those of `@freelensapp/agent-tools`, a library
+that this extension shares with freelens-for-claude-extension: the tools, their
+descriptions for the model, the classification of their calls and the
+descriptors of an approval. A bug of a tool is fixed there. Here,
+`src/main/agents/tools/` has two modules:
 
-The client `clusterApiFor()` returns leaves out every `undefined` or `null`
-value of a request's query, so a tool passes its optional parameters as they
-are. The host serializes the query with `node:querystring`, which sends such a
-value as an empty one, and the API server reads an empty boolean parameter as
-`true`: an unset `previous` of the pod logs asked for the logs of the previous
-container. Get the client from `clusterApiFor()`, never from `forCluster`
-directly.
+- `kubernetes-tools.ts` wraps the list of `createTools` as tools of the AI SDK,
+  and decides which calls the user approves (`requiresApproval`);
+- `approval-request.ts` builds what the chat shows of such a call.
 
-Every request of a tool goes by path. A kind and an apiVersion resolve to their
-plural and scope from the API server's discovery document of the group version
-(`resource-paths.ts`), so built-in kinds, custom resources, subresources and
-`/version` are reached the same way, and the write operations send what the
-host's `KubeApi` sends: the kind, apiVersion, name and namespace set on a
-created or updated manifest, merge patches, a strategic merge patch for a
-subresource or a restart, delete options with background propagation, the
-eviction subresource. One write departs from the host: `delete_with_finalizers`
-of `deletePod` removes the finalizers with a JSON merge patch that sets them to
-`null`, where the host's `PodApi.deleteWithFinalizers` sends a strategic merge
-patch with an empty list, which removes nothing, since `metadata.finalizers`
-merges (freelensapp/freelens#2759). It then reads the pod back and answers
-whether it is gone, by its uid, rather than with a fixed success text.
+**The cluster.** The tools are built for every run, with
+`getKubeClient(clusterId)` of the request's cluster. Never read the cluster from a
+module-level variable: two cluster frames run at once. The client sends its
+requests through `Main.K8sApi.KubeJsonApi.forCluster` and refuses a cluster that
+is not connected; a cluster that Freelens does not have fails the run before the
+model is called. `kubectl` and `helm` are those of the cluster's terminal, from
+`Main.Shell`. The run's `abortSignal` ends the ones it started, and
+`AgentRuntime#dispose()` ends all of them through the `ProcessRegistry`.
 
-Every write tool, and `getPodLogs` when `podLogsRequireApproval` is set, has an
-entry in `kubernetesToolApproval()`; a tool without one runs as soon as the
-model calls it. The request the chat shows is built when the run ends with it
-(`describeToolCall` of `kubernetes-resource.ts`): the action as YAML and, for
-a change to an existing object, its current YAML as a backup, loaded then.
+**The namespace filter** lives in the cluster frame, so the renderer sends it with
+every run (`namespaces`, from `getNamespaceView()`), and `freelens_app_info` tells
+it to the model.
+
+**What needs an approval.** `requiresApproval` is the `toolApproval` of the agent:
+
+- a call that can change the cluster (`isMutatingToolName`). A `kubectl` or `helm`
+  call that the library knows to only read (`isReadOnlyCliCall`) runs without a
+  question, and anything it does not recognize counts as a change;
+- a read of the values of Secrets (`isSensitiveRead`), while
+  `secretsRequireApproval` is set, as it is by default: `freelens_secret_values`,
+  and a `kubectl` call that prints them. This check comes first, as such a
+  `kubectl` call is also a plain read;
+- a read of pod logs, while `podLogsRequireApproval` is set, with `kubectl logs`
+  too;
+- a tool that the library does not know.
+
+**Values of Secrets.** `freelens_resources` gives the names of the keys and no
+value. An approval request has a mask in place of each value, in the action and
+in the backup, and tells which are new or changed, as all masks look alike; the
+transcript of the chat keeps the request, so it has no value either. This covers
+the obvious places only: a value can come out of a pod log, `helm get values`
+or `kubectl exec`, and the model can quote one in its answer. The conversation in
+`AgentStateStore` has to keep what the model read and wrote, values included,
+until the chat is cleared: a pending call runs from it after a restart.
+
+**The sources of the library.** A version from npm has the TypeScript in `src/`
+and the JavaScript with the declarations in `dist/`. In its `exports` the
+condition `freelens-source` leads to `src/`, and this repository sets it in
+three places:
+
+| Where                | Setting                  | Reads                                                 |
+| -------------------- | ------------------------ | ----------------------------------------------------- |
+| `vite.config.mjs`    | `resolve.conditions`     | `src/`, which the source map shows in a debugger      |
+| `vitest.config.ts`   | `ssr.resolve.conditions` | `src/`, so the tests run what the bundle has          |
+| `tsconfig.base.json` | `customConditions`       | `dist/*.d.ts`, or `src/` in a package without `dist/` |
+
+To try a version that is not released, install a branch of the library with
+`pnpm add -D "github:freelensapp/freelens-agent-tools#<branch>"`, or the tarball of
+`pnpm pack:dev` in its checkout with `pnpm add -D <path>`. The path is of one
+machine, so never commit it.
+
+### Stored conversations
 
 The conversation of each agent is a list of AI SDK `ModelMessage`s, plain
 JSON, which `AgentStateStore` keeps under a namespace of the cluster id and
 the agent (`checkpointNamespace`) and the conversation id, so the memory of
 every cluster survives a restart on its own. A run stores the conversation
-with its response messages when it ends; a run that fails or is aborted stores
-nothing, so a retry sends the prompt again. A new prompt keeps the last five
+with its response messages when it ends, and at the points that "Agents and the
+Bridge" lists. A new prompt keeps the last five
 user turns (`trimHistory`), cut at a user message so that no tool call loses
 its result. The LangGraph checkpoints of an earlier version are left out when
 the store is loaded, without an error. Only main loads `AgentStateStore`.

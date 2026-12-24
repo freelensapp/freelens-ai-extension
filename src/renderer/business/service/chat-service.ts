@@ -11,6 +11,7 @@ import { estimateNextPromptTokens, shouldCompactSession } from "../../../common/
 import { useApplicationStatusStore } from "../../context/application-context";
 import useLog from "../../utils/logger/logger-service";
 import { streamFromBridge } from "../bridge/bridge-client";
+import { getNamespaceView } from "../cluster/namespace-view";
 import {
   getErrorMessage,
   getExplainMessage,
@@ -176,6 +177,7 @@ const useChatService = () => {
         clusterId: applicationStatusStore.clusterId,
         conversationId: applicationStatusStore.conversationId,
         input,
+        namespaces: getNamespaceView(),
       });
       let endedWithInterrupt = false;
       let autoApprovedId: string | undefined;
