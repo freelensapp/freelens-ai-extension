@@ -15,7 +15,7 @@ patterns of freelensapp/freelens-example-extension, the template of the
 Freelens extension docs.
 
 - **Language**: TypeScript 7.0.2
-- **Runtime**: Freelens >= 2.0.0 (extension API v2)
+- **Runtime**: Freelens >= 2.2.0 (extension API v2)
 - **Toolchain**: Node.js 24.x, pnpm 12.x, yq 4.x and cosign 3.x (`mise.toml`
   with `mise.lock`; Node also in `.nvmrc`)
 - **Package manager**: pnpm 12.x (`packageManager`)
@@ -124,7 +124,7 @@ src/
   renderer/business/bridge/      # Client of the bridge (the global fetch)
   renderer/business/service/     # Chat service: runs, approvals and their events, as the views use them
   renderer/business/cluster/     # Id of the active cluster of the frame
-  renderer/components/, pages/   # Views: chat, messages, approvals, preferences, error boundary
+  renderer/components/, pages/   # Views: chat, messages, approvals, preferences
   renderer/context/              # Application context of a cluster frame
   renderer/navigation/           # Id of the chat page
   renderer/icons/, utils/        # The sidebar icon; the useLog hook of the views
@@ -158,16 +158,17 @@ cluster"), and the views use the host's `KubeEvent` only. So
   its props extend `Common.Types.KubeObjectMenuItemProps<KubeEvent>`. The page
   id is `MAIN_PAGE_ID` of `src/renderer/navigation/pages.ts`, used wherever the
   page is named.
-- **Error boundary.** `clusterPages`, `kubeObjectMenuItems` and
-  `appPreferences` are mapped through `withPageErrorBoundary`,
-  `withMenuItemErrorBoundary` and `withPreferenceErrorBoundary` of
-  `src/renderer/components/error-boundary.tsx`, so that an entry added to them
-  is wrapped too. An error a page or a preference `Input` throws shows the
-  error page in its place; one a menu item or a preference `Hint` throws leaves
-  it out. Either is logged with `Common.logger` and the extension's name. The
-  host has no boundary around a menu item or an extension's preferences, and
-  its boundary around a frame would replace the whole cluster view or
-  preferences page.
+- **Error boundaries are the host's.** Freelens renders every component the
+  extension registers inside an error boundary of its own (contract C6 of
+  `api.md`), so the extension wraps none. An error a component throws while
+  React renders it, in a lifecycle method or in an effect, replaces that
+  component alone: with the host's error view (`.ErrorBoundary`) in a page, and
+  with nothing in a menu item, a preference's `Input` or `Hint`, or a sidebar
+  icon. The host logs it with the extension's name and the field. An error in
+  an event handler or in asynchronous code, such as a run of the chat, reaches
+  no boundary and stays the extension's to handle. A release before 2.2 has no
+  such boundaries and the same error replaces the whole root window or cluster
+  view, so `engines.freelens` does not admit one (`^2.2.0`).
 - **Preferences.** `src/renderer/pages/preferences/preferences-page.tsx` is
   the `Input` of the one `appPreferences` entry, an `observer` that writes
   `PreferencesStore` directly; text areas commit on blur. It is styled by its
@@ -272,11 +273,6 @@ mechanism; this is the list to check a change against.
 - **Nothing in module state that `onDeactivate` cannot reach.** A server, a
   timer, a run or an MCP process kept there survives a reload, and the next
   `onActivate` starts a second one ("Lifecycle").
-- **Every page, menu item and preference inside an error boundary.** The host
-  has none around a menu item or an extension's preferences, and its boundary
-  around a frame replaces the whole cluster view or preferences page. Map the
-  registrations through their wrappers in `error-boundary.tsx` ("Renderer
-  Components").
 - **A view gets the extension from its registration.** The host passes a
   cluster page `params` only. The type check rejects a page that requires
   another prop, but not one that declares it optional; and only the
@@ -665,7 +661,7 @@ does; without `dist/` that problem does not show.
 | `check.yaml`             | `pnpm build`, `pnpm lint:check`, `pnpm knip:check`                            |
 | `unit-tests.yaml`        | `pnpm test:unit`                                                              |
 | `trunk-check.yaml`       | `trunk check` over every file (`check-mode: all`)                             |
-| `integration-tests.yaml` | the integration tests in `integration/`, against Freelens dev v2.0.0          |
+| `integration-tests.yaml` | the integration tests in `integration/`, against Freelens dev v2.2.0          |
 | `test-report.yaml`       | after the unit or integration tests of a pull request: their report on it     |
 | `mise-lock-check.yaml`   | on a change to `mise.lock`: no checksum changed for an unchanged tool version |
 | `cleanup-cache.yaml`     | on a closed pull request: deletes the caches of its merge ref                 |
@@ -690,7 +686,7 @@ opens (see "Checking the Extension in Freelens Dev"), so they need no package of
 Freelens and no file of its checkout; Freelens dev is the only dependency, and
 it is not in `package.json`. `playwright` is a devDependency at the version of
 Freelens's catalog. The workflow builds the extension, checks out Freelens at
-each release tag of its matrix (`v2.0.0`, `v2.1.0`), starts `pnpm dev` there in the
+each release tag of its matrix (`v2.2.0`), starts `pnpm dev` there in the
 background under `xvfb-run`, with its output in a file and a fresh profile in
 `FREELENS_INTEGRATION_TESTING_DIR`, waits until the CDP endpoint answers, and
 runs `pnpm test:integration` here. The job `integration tests` waits for every
@@ -821,13 +817,13 @@ connecting and disconnecting the kind cluster, kubectl, the preferences, the
 chat, and the selectors. Its name does not match `*.tests.ts`, so Vitest does
 not collect it. Its common part, up to the row menus, is the example
 extension's, and is kept in step with it. An installation is kept when the
-Extensions page lists it as loaded from this checkout: Freelens v2 shows an
-extension installed in place as "development", with `Loaded from <directory>`
-in its title. The chat's elements are found by the class names that CSS
+Extensions page lists it as loaded from this checkout: the page shows the
+installed extensions as cards, and the source in the collapsed details of a card
+names the directory. The chat's elements are found by the class names that CSS
 modules give them in the bundle: kebab case for the chat
 (`_messages-container_`, `_message-bubble_`, `_error-message_`,
-`_chat-loading-spinner_`), camel case for the preferences (`_modelRow_`) and
-the error page (`_errorPage_`), as their stylesheets name them. An answer of
+`_chat-loading-spinner_`), camel case for the preferences (`_modelRow_`), as
+their stylesheets name them. An answer of
 the agent is a `div` without a class in the transcript, and an error message
 fails the prompt with its text. The "Show Tools" button holds an emoji, which
 is its accessible name, so it is found by its title. `integration/tsconfig.json`

@@ -58,7 +58,7 @@ automate complex tasks and enhance productivity.
 
 ## Requirements
 
-- Freelens >= 2.0.0
+- Freelens >= 2.2.0
 - An API key of OpenAI, or of an endpoint that implements the OpenAI Chat
   Completions API (see [How it works](#how-it-works))
 
