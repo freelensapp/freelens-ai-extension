@@ -46,7 +46,7 @@ export const containsLeakedToolCallMarkup = (content: MessageContent): boolean =
 // example:
 //
 //   <｜｜DSML｜｜tool_calls>
-//     <｜｜DSML｜｜invoke name="listKubernetesResources">
+//     <｜｜DSML｜｜invoke name="freelens_resources">
 //       <｜｜DSML｜｜parameter name="kind" string="true">Pod</｜｜DSML｜｜parameter>
 //     </｜｜DSML｜｜invoke>
 //   </｜｜DSML｜｜tool_calls>
@@ -158,8 +158,8 @@ export const parseDsmlToolCalls = (content: MessageContent): ParsedDsmlToolCalls
 
 // Shared, user-facing explanation for an unsupported tool call.
 export const UNSUPPORTED_TOOL_CALL_MESSAGE =
-  "Running shell commands or other CLI tools (kubectl, helm, etc.) is not supported yet; " +
-  "only the built-in Kubernetes tools are available.";
+  "Running shell commands is not supported; only the built-in Kubernetes tools are available, " +
+  "which can also run kubectl and helm.";
 
 // Build the actionable message naming the unsupported tool(s) the model tried
 // to use.

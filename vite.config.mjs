@@ -88,8 +88,12 @@ export default defineConfig(({ mode }) => {
         }
       : {
           // Main runs in Node: pick the Node builds of bundled packages, not
-          // their browser builds.
-          resolve: { conditions: [...defaultServerConditions], mainFields: [...defaultServerMainFields] },
+          // their browser builds. The first condition gives the TypeScript of
+          // @freelensapp/agent-tools, for the source map.
+          resolve: {
+            conditions: ["freelens-source", ...defaultServerConditions],
+            mainFields: [...defaultServerMainFields],
+          },
           // A bundled CommonJS package reads `__dirname` and `__filename`,
           // which Node passes to a CommonJS module and an ES module does not
           // have; Rolldown leaves them as they are.

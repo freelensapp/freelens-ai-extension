@@ -23,7 +23,7 @@ const waiting: ModelMessage[] = [
     role: "assistant",
     content: [
       { type: "text", text: "Deleting." },
-      { type: "tool-call", toolCallId: "call-1", toolName: "deleteKubernetesResource", input: { name: "web" } },
+      { type: "tool-call", toolCallId: "call-1", toolName: "freelens_delete_resource", input: { name: "web" } },
       { type: "tool-approval-request", approvalId: "approval-1", toolCallId: "call-1" },
     ],
   },
@@ -35,7 +35,7 @@ const waitingTwice: ModelMessage[] = [
   {
     role: "assistant",
     content: ["1", "2"].flatMap((id) => [
-      { type: "tool-call" as const, toolCallId: `call-${id}`, toolName: "deleteKubernetesResource", input: { id } },
+      { type: "tool-call" as const, toolCallId: `call-${id}`, toolName: "freelens_delete_resource", input: { id } },
       { type: "tool-approval-request" as const, approvalId: `approval-${id}`, toolCallId: `call-${id}` },
     ]),
   },
@@ -57,7 +57,7 @@ const outputs = (messages: ModelMessage[] | undefined) =>
 describe("findPendingApprovals", () => {
   it("finds an approval request without an answer, with its tool call", () => {
     expect(findPendingApprovals(waiting)).toEqual([
-      { approvalId: "approval-1", toolCallId: "call-1", toolName: "deleteKubernetesResource", input: { name: "web" } },
+      { approvalId: "approval-1", toolCallId: "call-1", toolName: "freelens_delete_resource", input: { name: "web" } },
     ]);
   });
 
@@ -84,7 +84,12 @@ describe("answerApproval", () => {
       {
         role: "tool",
         content: [
-          { type: "tool-result", toolCallId: "call-0", toolName: "getNamespaces", output: { type: "json", value: [] } },
+          {
+            type: "tool-result",
+            toolCallId: "call-0",
+            toolName: "freelens_cluster_version",
+            output: { type: "json", value: [] },
+          },
         ],
       },
     ];
@@ -110,7 +115,7 @@ describe("closeUnfinishedCalls", () => {
         {
           type: "tool-result",
           toolCallId: "call-1",
-          toolName: "deleteKubernetesResource",
+          toolName: "freelens_delete_resource",
           output: { type: "execution-denied", reason: DENIED_REASON },
         },
       ],
@@ -160,7 +165,7 @@ describe("the text of a conversation", () => {
         {
           type: "tool-result",
           toolCallId: "call-1",
-          toolName: "deleteKubernetesResource",
+          toolName: "freelens_delete_resource",
           output: { type: "text", value: "deleted" },
         },
       ],

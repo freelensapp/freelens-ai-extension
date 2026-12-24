@@ -1,3 +1,4 @@
+import { ProcessRegistry } from "@freelensapp/agent-tools";
 import { Common, Main } from "@freelensapp/extensions";
 import { dynamicTool, jsonSchema, type ToolSet } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
@@ -47,7 +48,10 @@ const approvalOf = (events: unknown[]) =>
 const echoScript = (prompt: LanguageModelV4Prompt, { tools }: { tools?: { name: string }[] }) => {
   const last = prompt.at(-1);
   if (last?.role === "user" && messageText(last).includes("delete")) {
-    return [toolCallPart("deleteKubernetesResource", { kind: "Namespace", name: "old" }), finishPart("tool-calls")];
+    return [
+      toolCallPart("freelens_delete_resource", { apiVersion: "v1", kind: "Namespace", name: "old" }),
+      finishPart("tool-calls"),
+    ];
   }
   const toolNames = (tools ?? []).map(({ name }) => name).join(",");
   return [...textParts(`${last?.role}: ${messageText(last)} [${toolNames.slice(0, 40)}]`), finishPart("stop")];
@@ -92,7 +96,7 @@ const fakeMcpClients = () => {
 let runtimes: AgentRuntime[] = [];
 
 const createRuntime = (mcpClients?: McpClients, model: LanguageModel = scriptedModel(echoScript)) => {
-  const runtime = new AgentRuntime(mcpClients, () => model);
+  const runtime = new AgentRuntime({ name: "ai", version: "1.0.0" }, mcpClients, () => model);
   runtimes.push(runtime);
   return runtime;
 };
@@ -212,9 +216,9 @@ describe("AgentRuntime", () => {
         prompt.at(-1)?.role === "tool"
           ? [...textParts("both handled"), finishPart("stop")]
           : [
-              toolCallPart("deleteKubernetesResource", { apiVersion: "v1", kind: "Namespace", name: "old" }, "call-1"),
+              toolCallPart("freelens_delete_resource", { apiVersion: "v1", kind: "Namespace", name: "old" }, "call-1"),
               toolCallPart(
-                "deleteKubernetesResource",
+                "freelens_delete_resource",
                 { apiVersion: "v1", kind: "Namespace", name: "older" },
                 "call-2",
               ),
@@ -340,13 +344,32 @@ describe("AgentRuntime", () => {
     expect(conversation("cluster-a::freelens")).toEqual([]);
   });
 
+  it("ends the kubectl and helm that still run on dispose", async () => {
+    const killAll = vi.spyOn(ProcessRegistry.prototype, "killAll");
+
+    await createRuntime().dispose();
+
+    expect(killAll).toHaveBeenCalledOnce();
+    killAll.mockRestore();
+  });
+
+  it("refuses a run for a cluster that Freelens does not have", async () => {
+    const model = scriptedModel(echoScript);
+
+    await expect(
+      collect(createRuntime(undefined, model).run(request("cluster-x"), new AbortController().signal)),
+    ).rejects.toThrow('Cluster "cluster-x" is not registered in Freelens.');
+    expect(model.doStreamCalls).toEqual([]);
+  });
+
   it("lists the Kubernetes tools when MCP is off", async () => {
     const tools = await createRuntime().tools("cluster-a");
 
-    expect(tools.map(({ name }) => name)).toContain("getNamespaces");
-    expect(tools.find(({ name }) => name === "getNamespaces")?.description).toBe(
-      "Get all namespaces of the Kubernetes cluster",
-    );
+    expect(tools).toHaveLength(14);
+    expect(tools).toContainEqual({
+      name: "freelens_resources",
+      description: expect.stringContaining("List or get Kubernetes resources"),
+    });
   });
 });
 

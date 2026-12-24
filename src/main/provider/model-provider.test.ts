@@ -129,7 +129,7 @@ describe("useModelProvider().getModel", () => {
       .mockImplementationOnce(
         async () =>
           completion(
-            'Listing them.<｜｜DSML｜｜invoke name="getNamespaces"></｜｜DSML｜｜invoke>',
+            'Listing them.<｜｜DSML｜｜invoke name="freelens_cluster_version"></｜｜DSML｜｜invoke>',
             "deepseek-v4",
           ) as never,
       )
@@ -140,20 +140,20 @@ describe("useModelProvider().getModel", () => {
     const result = await generateText({
       model: useModelProvider().getModel(),
       prompt: "Which namespaces are there?",
-      tools: { getNamespaces: tool({ inputSchema: z.object({}), execute }) },
+      tools: { freelens_cluster_version: tool({ inputSchema: z.object({}), execute }) },
       stopWhen: isStepCount(2),
     });
 
     expect(execute).toHaveBeenCalledOnce();
     expect(result.steps[0]?.text).toBe("Listing them.");
-    expect(result.steps[0]?.toolCalls).toMatchObject([{ toolName: "getNamespaces", input: {} }]);
+    expect(result.steps[0]?.toolCalls).toMatchObject([{ toolName: "freelens_cluster_version", input: {} }]);
     expect(result.text).toBe("default, kube-system");
     // The second request carries the recovered call as a structured one.
     const replayed = requestsSent()[1]?.body.messages as Record<string, unknown>[];
     expect(replayed).toContainEqual(
       expect.objectContaining({
         role: "assistant",
-        tool_calls: [expect.objectContaining({ function: { name: "getNamespaces", arguments: "{}" } })],
+        tool_calls: [expect.objectContaining({ function: { name: "freelens_cluster_version", arguments: "{}" } })],
       }),
     );
   });
@@ -181,7 +181,7 @@ describe("useModelProvider().getModel", () => {
               type: "function_call",
               id: "fc_1",
               call_id: "call_1",
-              name: "getNamespaces",
+              name: "freelens_cluster_version",
               arguments: "{}",
               status: "completed",
             },
@@ -206,7 +206,7 @@ describe("useModelProvider().getModel", () => {
       model: useModelProvider().getModel(),
       prompt: "Which namespaces are there?",
       tools: {
-        getNamespaces: tool({
+        freelens_cluster_version: tool({
           description: "List the namespaces",
           inputSchema: z.object({ labelSelector: z.string().optional() }),
           execute: async () => "integration-tests",
@@ -227,7 +227,7 @@ describe("useModelProvider().getModel", () => {
         store: false,
         include: ["reasoning.encrypted_content"],
         reasoning: { effort: "medium" },
-        tools: [{ type: "function", name: "getNamespaces", strict: false }],
+        tools: [{ type: "function", name: "freelens_cluster_version", strict: false }],
       });
       expect(body.temperature).toBeUndefined();
     }

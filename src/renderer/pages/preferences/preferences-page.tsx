@@ -230,6 +230,22 @@ export const PreferencesPage = observer(() => {
 
       <HorizontalLine />
 
+      <div className={styles.sectionTitle}>Secrets</div>
+      <div className={styles.label}>Require approval before reading the values of Secrets</div>
+      <div className={styles.hint}>
+        The values the agent reads are sent to the provider of the model, and stay in the stored conversation until you
+        clear the chat. When enabled, the agent asks for confirmation first. Without the values, it always sees the
+        names of the keys.
+      </div>
+      <Switch
+        className={styles.switch}
+        label="Require approval before reading the values of Secrets"
+        checked={preferencesStore.secretsRequireApproval}
+        onChange={(checked: boolean) => (preferencesStore.secretsRequireApproval = checked)}
+      />
+
+      <HorizontalLine />
+
       <div className={styles.sectionTitle}>Pod logs</div>
       <div className={styles.label}>Require approval before reading pod logs</div>
       <div className={styles.hint}>

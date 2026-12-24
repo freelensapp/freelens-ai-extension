@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
+import { defaultServerConditions } from "vite";
 import { defineConfig } from "vitest/config";
 import { standardDecorators } from "./build/vite-plugin-standard-decorators.mjs";
 
@@ -12,6 +13,8 @@ export default defineConfig({
     // render correctly.
     react(),
   ],
+  // The TypeScript of @freelensapp/agent-tools, as in the build of main.
+  ssr: { resolve: { conditions: ["freelens-source", ...defaultServerConditions] } },
   test: {
     // Default to a Node environment. Tests that render React components opt into
     // jsdom per-file with a `// @vitest-environment jsdom` comment at the top.
@@ -26,6 +29,9 @@ export default defineConfig({
     // import "vitest".
     include: ["src/**/*.test.{ts,tsx}"],
     passWithNoTests: true,
+    // Vitest loads a package from node_modules as it is, and the alias below
+    // would not reach the library.
+    server: { deps: { inline: ["@freelensapp/agent-tools"] } },
     alias: {
       // The host provides `@freelensapp/extensions` on
       // `globalThis.FreelensExtensionApi`, and the package is a shim that reads

@@ -71,6 +71,7 @@
     "@ai-sdk/openai": "^4.0.144",
     "@ai-sdk/openai-compatible": "^3.0.112",
     "@ai-sdk/provider": "^4.0.43",
+    "@freelensapp/agent-tools": "^0.2.0",
     "@freelensapp/extensions": "2.2.0",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",

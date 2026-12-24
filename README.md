@@ -278,6 +278,13 @@ context of the conversation.
 - **Pod logs**: read a snapshot of container logs, including the previous
   (terminated) instance for `CrashLoopBackOff`, with a regular-expression filter
   to narrow chatty logs to only the matching lines.
+- **ConfigMaps and Secrets**: the agent sees whole objects, but of a Secret only
+  the names of its keys. It reads a value only with your approval.
+- **kubectl and helm**: for what the other tools do not cover, such as Helm
+  releases, the agent runs the `kubectl` and `helm` of the cluster's terminal in
+  Freelens.
+- **What you are looking at**: the agent can tell the namespaces selected in
+  Freelens, its version and the enabled extensions.
 - **Smaller, focused output**: `metadata.managedFields` is stripped by default,
   and JSONPath-style field selectors (the `kubectl -o jsonpath` subset) let the
   agent fetch only the fields it needs.
@@ -294,7 +301,12 @@ context of the conversation.
 **Safe, human-in-the-loop changes**
 
 - **Approval gate**: every change is shown for review — rendered as YAML — and
-  applied only after you approve it.
+  applied only after you approve it. When the agent wants several changes at
+  once, you approve each one. A `kubectl` or `helm` command that is not known to
+  only read counts as a change.
+- **Reads that ask too**: reading the values of Secrets and pod logs needs your
+  approval, unless you turn that off in the preferences. The Bypass Approvals
+  mode of the chat approves everything.
 - **Backups**: the current state of a resource is presented before it is
   changed, so a modification can be reverted.
 
@@ -330,11 +342,15 @@ Models](#available-models)).
   API key never leaves it. The chat talks to them over a local bridge on
   `127.0.0.1`, which refuses every request without its per-launch token.
 - Each cluster's chat acts on that cluster only, through Freelens.
+- What the agent reads is sent to the provider of the model. That goes for the
+  values of Secrets too, once you approve a read. The chat hides them in the
+  approvals, but the stored conversation of the agent keeps them on your computer
+  until you clear the chat. A value can also reach the agent in other ways, such
+  as a pod log, `helm get values` or `kubectl exec`.
 
 ### Base Agent
 
-We have a base multi agent system that processes user prompts with a set of
-basic tools to get started. Go deeper by reading our [Base Agent
+The base agent processes user prompts with the Kubernetes tools of the extension. Go deeper by reading our [Base Agent
 documentation](docs/BASE_AGENT.md).
 
 ### MCP Agent

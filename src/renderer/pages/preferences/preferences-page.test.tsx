@@ -24,7 +24,20 @@ const store = () => PreferencesStore.getInstanceOrCreate<PreferencesStore>();
 // provider of a new model.
 const selects = () => screen.getAllByTestId("select");
 
+// The stand-in of the Switch passes its label on as an attribute.
+const switchOf = (label: string) =>
+  screen.getAllByRole("switch").find((element) => element.getAttribute("label") === label) as HTMLElement;
+
 describe("PreferencesPage", () => {
+  it("asks for an approval of a read of Secrets until it is turned off", () => {
+    render(<PreferencesPage />);
+
+    expect(store().secretsRequireApproval).toBe(true);
+    fireEvent.click(switchOf("Require approval before reading the values of Secrets"));
+    expect(store().secretsRequireApproval).toBe(false);
+    expect(store().toJSON().secretsRequireApproval).toBe(false);
+  });
+
   it("styles the text areas with its stylesheet, not inline", () => {
     render(<PreferencesPage />);
 

@@ -41,6 +41,16 @@ class ExtensionStore<_T> {
 }
 
 export const Common = {
+  App: {
+    appName: "Freelens",
+    version: "2.2.0",
+    isMac: false,
+    isWindows: false,
+    isFlatpak: false,
+    isSnap: false,
+    issuesTrackerUrl: "https://github.com/freelensapp/freelens/issues",
+    getEnabledExtensions: vi.fn<() => string[]>(() => []),
+  },
   logger: {
     debug: vi.fn(),
     info: vi.fn(),
@@ -88,6 +98,8 @@ export const Main = {
   },
   Shell: {
     getEnvironment: vi.fn<(clusterId?: string, options?: unknown) => Promise<Record<string, string>>>(),
+    getHelmPath: vi.fn<(clusterId: string) => Promise<string>>(),
+    getKubectlPath: vi.fn<(clusterId: string, options?: unknown) => Promise<string>>(),
   },
   Util: {
     fetch: vi.fn<(url: string | URL, init?: unknown) => Promise<unknown>>(),
@@ -175,6 +187,20 @@ function HorizontalLine() {
 export const Renderer = {
   Catalog: {
     getActiveCluster: vi.fn<() => { id: string } | undefined>(() => undefined),
+  },
+  K8sApi: {
+    // The namespace filter of the frame, with nothing selected.
+    namespaceStore: {
+      get allowedNamespaces() {
+        return ["default", "kube-system"];
+      },
+      get contextNamespaces() {
+        return ["default", "kube-system"];
+      },
+      get areAllSelectedImplicitly() {
+        return true;
+      },
+    },
   },
   Component: {
     Button,

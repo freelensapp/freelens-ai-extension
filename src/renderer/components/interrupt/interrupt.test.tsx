@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 const props = (overrides: Partial<InterruptProps> = {}): InterruptProps => ({
-  header: "patchKubernetesResource",
+  header: "freelens_patch_resource",
   question: "Do you want to approve this action?",
   text: "Patch the deployment web",
   actionDetails: "kind: Deployment\nname: web",
@@ -52,6 +52,6 @@ describe("Interrupt", () => {
     render(<Interrupt {...props({ approved: true })} />);
 
     expect(screen.queryByRole("button", { name: "yes" })).toBeNull();
-    expect(screen.getByText("patchKubernetesResource")).toBeDefined();
+    expect(screen.getByText("freelens_patch_resource")).toBeDefined();
   });
 });

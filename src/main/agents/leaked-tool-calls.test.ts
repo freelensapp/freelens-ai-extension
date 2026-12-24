@@ -4,7 +4,7 @@ import { buildUnsupportedToolCallMessage, containsLeakedToolCallMarkup, parseDsm
 describe("containsLeakedToolCallMarkup", () => {
   it("detects leaked DSML tool_calls markup", () => {
     const content =
-      'OK, I\'m getting Kustomization directly.<｜｜DSML｜｜tool_calls> <｜｜DSML｜｜invoke name="listKubernetesResources"> ' +
+      'OK, I\'m getting Kustomization directly.<｜｜DSML｜｜tool_calls> <｜｜DSML｜｜invoke name="freelens_resources"> ' +
       '<｜｜DSML｜｜parameter name="kind" string="true">Kustomization</｜｜DSML｜｜parameter> </｜｜DSML｜｜invoke> </｜｜DSML｜｜tool_calls>';
     expect(containsLeakedToolCallMarkup(content)).toBe(true);
   });
@@ -16,7 +16,7 @@ describe("containsLeakedToolCallMarkup", () => {
   it("detects leaked markup inside array content parts", () => {
     const content = [
       { type: "text", text: "Sure, let me look that up. " },
-      { type: "text", text: '<｜｜DSML｜｜invoke name="getKubernetesResource">' },
+      { type: "text", text: '<｜｜DSML｜｜invoke name="freelens_resources">' },
     ];
     expect(containsLeakedToolCallMarkup(content)).toBe(true);
   });
@@ -38,18 +38,18 @@ describe("containsLeakedToolCallMarkup", () => {
 describe("parseDsmlToolCalls", () => {
   it("parses a single DSML tool call with a string parameter", () => {
     const content =
-      'OK, listing them.<｜｜DSML｜｜tool_calls> <｜｜DSML｜｜invoke name="listKubernetesResources"> ' +
+      'OK, listing them.<｜｜DSML｜｜tool_calls> <｜｜DSML｜｜invoke name="freelens_resources"> ' +
       '<｜｜DSML｜｜parameter name="kind" string="true">Kustomization</｜｜DSML｜｜parameter> ' +
       "</｜｜DSML｜｜invoke> </｜｜DSML｜｜tool_calls>";
     const { cleanedText, toolCalls } = parseDsmlToolCalls(content);
 
     expect(cleanedText).toBe("OK, listing them.");
-    expect(toolCalls).toEqual([{ name: "listKubernetesResources", args: { kind: "Kustomization" } }]);
+    expect(toolCalls).toEqual([{ name: "freelens_resources", args: { kind: "Kustomization" } }]);
   });
 
   it("parses non-string parameters as JSON (objects, numbers)", () => {
     const content =
-      '<｜｜DSML｜｜invoke name="updateKubernetesResource">' +
+      '<｜｜DSML｜｜invoke name="freelens_update_resource">' +
       '<｜｜DSML｜｜parameter name="name" string="true">my-app</｜｜DSML｜｜parameter>' +
       '<｜｜DSML｜｜parameter name="replicas">3</｜｜DSML｜｜parameter>' +
       '<｜｜DSML｜｜parameter name="data">{"spec":{"replicas":3}}</｜｜DSML｜｜parameter>' +
@@ -58,21 +58,21 @@ describe("parseDsmlToolCalls", () => {
 
     expect(toolCalls).toHaveLength(1);
     expect(toolCalls[0]).toMatchObject({
-      name: "updateKubernetesResource",
+      name: "freelens_update_resource",
       args: { name: "my-app", replicas: 3, data: { spec: { replicas: 3 } } },
     });
   });
 
   it("parses multiple invoke blocks", () => {
     const content =
-      '<｜｜DSML｜｜tool_calls><｜｜DSML｜｜invoke name="getNamespaces"></｜｜DSML｜｜invoke>' +
-      '<｜｜DSML｜｜invoke name="getKubernetesResource">' +
+      '<｜｜DSML｜｜tool_calls><｜｜DSML｜｜invoke name="freelens_cluster_version"></｜｜DSML｜｜invoke>' +
+      '<｜｜DSML｜｜invoke name="freelens_resources">' +
       '<｜｜DSML｜｜parameter name="kind" string="true">Pod</｜｜DSML｜｜parameter>' +
       "</｜｜DSML｜｜invoke></｜｜DSML｜｜tool_calls>";
     const { cleanedText, toolCalls } = parseDsmlToolCalls(content);
 
     expect(cleanedText).toBe("");
-    expect(toolCalls.map((c) => c.name)).toEqual(["getNamespaces", "getKubernetesResource"]);
+    expect(toolCalls.map((c) => c.name)).toEqual(["freelens_cluster_version", "freelens_resources"]);
     expect(toolCalls[0].args).toEqual({});
     expect(toolCalls[1].args).toEqual({ kind: "Pod" });
   });
@@ -94,7 +94,7 @@ describe("buildUnsupportedToolCallMessage", () => {
     const message = buildUnsupportedToolCallMessage(["runCommand"]);
     expect(message).toContain("an unsupported tool");
     expect(message).toContain("`runCommand`");
-    expect(message).toContain("not supported yet");
+    expect(message).toContain("Running shell commands is not supported");
   });
 
   it("names multiple unsupported tools", () => {
