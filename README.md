@@ -20,15 +20,6 @@ automate complex tasks and enhance productivity.
 
 ---
 
-**Quick Links:**
-
-- [Install](#install)
-- [How to obtain a Google API Key](./docs/GOOGLE_API_KEY.md) (provider
-  temporarily disabled)
-- [Build from the source](#build-from-the-source)
-
----
-
 ## Index
 
 - [@freelensapp/ai-extension](#freelensappai-extension)
@@ -49,11 +40,13 @@ automate complex tasks and enhance productivity.
     - [Key Features](#key-features)
     - [Base Agent](#base-agent)
     - [MCP Agent](#mcp-agent)
+      - [When an MCP server does not start](#when-an-mcp-server-does-not-start)
   - [Build from the source](#build-from-the-source)
     - [Prerequisites](#prerequisites)
     - [Build the extension](#build-the-extension)
     - [Development loop](#development-loop)
     - [Check the code](#check-the-code)
+    - [Integration tests](#integration-tests)
   - [Additional Resources](#additional-resources)
 
 ---
@@ -101,8 +94,7 @@ unverified. This is how you work on the extension: see
 [Development loop](#development-loop).
 
 Once installed, set the API key in the extension's preferences, as described
-in [Connecting a model](#connecting-a-model) and, with screenshots, in the
-[set up guide](./docs/SET_UP_EXTENSION.md).
+in [Connecting a model](#connecting-a-model).
 
 ## How it works
 
@@ -365,15 +357,59 @@ model](#connecting-a-model)).
 
 ### Base Agent
 
-The base agent processes user prompts with the Kubernetes tools of the extension. Go deeper by reading our [Base Agent
-documentation](docs/BASE_AGENT.md).
+The base agent processes user prompts with the Kubernetes tools of the
+extension, described in [Key Features](#key-features).
 
 ### MCP Agent
 
-We support MCP Agent through a dedicated configuration. The MCP servers run in
-the main process of Freelens, one set per cluster, and reach the cluster the
-chat is open for through Freelens. Go deeper by reading our
-[MCP Agent documentation](docs/MCP_AGENT.md).
+With **Enable MCP** in the preferences, the chat uses the tools of your MCP
+servers instead of the Kubernetes tools of the extension, and every call of a
+tool needs your approval. The **MCP JSON Configuration** lists the servers. It
+comes with
+[mcp-server-kubernetes](https://github.com/Flux159/mcp-server-kubernetes),
+which needs Node.js with `npx` on the `PATH` of your login shell:
+
+```json
+{
+  "mcpServers": {
+    "kubernetes": {
+      "command": "npx",
+      "args": ["mcp-server-kubernetes"]
+    }
+  }
+}
+```
+
+A server is started with a `command`, with optional `args`, `env` and `cwd`, or
+reached at a `url`, with optional `headers`, and `"type": "sse"` for a server that
+uses SSE. The configuration is saved in clear text, tokens included.
+
+The servers run on your computer, one set per cluster, from the first message of
+the cluster's chat, which takes longer for that reason. The cluster has to be
+connected. A server started with a command gets the environment of the cluster's
+terminal in Freelens, so its `KUBECONFIG` points at the cluster the chat is open
+for.
+
+#### When an MCP server does not start
+
+If the chat shows an error such as `Connection closed`, run the command of the
+server, such as `npx mcp-server-kubernetes`, in the cluster's terminal in
+Freelens, to see why it ends. A server that works prints little and waits for
+input; stop it with `ctrl`+`C`.
+
+- **`ERR_MODULE_NOT_FOUND` in `_npx/<hash>`**: the first download was
+  interrupted. Delete that directory, in `~/.npm/_npx` on macOS and Linux or in
+  `%LOCALAPPDATA%\npm-cache\_npx` on Windows, and run the command again.
+- **Certificate errors on a network with TLS inspection**: set `cafile` of npm
+  and the environment variable `NODE_EXTRA_CA_CERTS` to the root certificate of
+  the network.
+- **`npx` does not start on Windows, though it works in the terminal**: use
+  `cmd` as the `command`, with `["/c", "npx", "mcp-server-kubernetes"]` as the
+  `args`.
+
+To download nothing when a server starts, install it once with
+`npm install -g mcp-server-kubernetes` and use `mcp-server-kubernetes` as the
+`command`.
 
 ---
 
@@ -527,9 +563,9 @@ How the extension is built, type-checked and tested, and why, is described in
 
 ## Additional Resources
 
-- [**_Contribute_**](CONTRIBUTING.md)
-- [**_Build the extension_**](./docs/BUILD.md)
-- [**_Set up the extension in Freelens_**](./docs/SET_UP_EXTENSION.md)
+- [Contributing to Freelens](https://github.com/freelensapp/freelens/blob/main/CONTRIBUTING.md)
+- [Freelens extension documentation](https://github.com/freelensapp/freelens/tree/main/docs/extensions)
+- [Freelens discussions](https://github.com/freelensapp/freelens/discussions)
 
 If you find this project useful, please consider giving it a star on
 [**_GitHub_**](https://github.com/freelensapp/freelens-ai-extension)!
