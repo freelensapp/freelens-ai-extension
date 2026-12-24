@@ -60,6 +60,7 @@ export function getInterruptMessage(request: ApprovalRequest, sent: boolean): Me
     resources: request.resourcesString,
     options: request.options,
     approved: null,
+    approvalId: request.approvalId,
     sent: sent,
   };
 }

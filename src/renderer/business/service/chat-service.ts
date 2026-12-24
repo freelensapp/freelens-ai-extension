@@ -53,7 +53,8 @@ const useChatService = () => {
           log.debug("Conversation is interrupted, resuming...");
           // Do not display the resume answer (e.g. "yes"/"no") as a user message:
           // the user picked it from the approval buttons, they did not type it.
-          runAgent({ kind: "resume", answer: message.text }, { kind: "resume", text: message.text }).finally(() => {
+          const interrupt = applicationStatusStore.chatMessages?.findLast(({ type }) => type === MessageType.INTERRUPT);
+          answerApproval(message.text, interrupt?.approvalId).finally(() => {
             applicationStatusStore.setLoading(false);
           });
         } else {
@@ -101,7 +102,7 @@ const useChatService = () => {
     if (retryContext.kind === "explain") {
       analyzeEvent(getExplainMessage(retryContext.text)).finally(() => applicationStatusStore.setLoading(false));
     } else if (retryContext.kind === "resume") {
-      runAgent({ kind: "resume", answer: retryContext.text }, retryContext).finally(() =>
+      answerApproval(retryContext.text, retryContext.approvalId).finally(() =>
         applicationStatusStore.setLoading(false),
       );
     } else {
@@ -118,14 +119,14 @@ const useChatService = () => {
   // sendMessageToAgent) makes that independent of the transient
   // `isConversationInterrupted` flag, which is not restored after an app restart
   // even though the pending interrupt itself is.
-  const resumeInterrupt = (option: string) => {
+  const resumeInterrupt = (option: string, approvalId?: string) => {
     try {
       // A fresh user action supersedes any earlier failure: drop stale error
       // messages (and their "Retry" buttons) before resuming the run.
       applicationStatusStore.removeErrorMessages();
       applicationStatusStore.setLoading(true);
       log.debug("Resuming interrupted conversation with answer: ", option);
-      runAgent({ kind: "resume", answer: option }, { kind: "resume", text: option }).finally(() => {
+      answerApproval(option, approvalId).finally(() => {
         applicationStatusStore.setLoading(false);
       });
     } catch {
@@ -164,6 +165,11 @@ const useChatService = () => {
     }
   };
 
+  // Answers one approval of the conversation. A message stored without the name
+  // of its approval has none left in main, which refuses the answer.
+  const answerApproval = (answer: string, approvalId = "unknown") =>
+    runAgent({ kind: "resume", answer, approvalId }, { kind: "resume", text: answer, approvalId });
+
   const runAgent = async (input: AgentRunInput, retryContext: RetryContext) => {
     try {
       const events = streamFromBridge<AgentRunEvent>(BridgeRoute.run, {
@@ -172,7 +178,7 @@ const useChatService = () => {
         input,
       });
       let endedWithInterrupt = false;
-      let autoApproveAndResume = false;
+      let autoApprovedId: string | undefined;
       let cancelled = false;
       for await (const event of events) {
         switch (event.type) {
@@ -206,7 +212,7 @@ const useChatService = () => {
             if (applicationStatusStore.bypassApprovals) {
               log.debug("Bypass approvals mode enabled: auto-approving tool use");
               interruptMessage.approved = true;
-              autoApproveAndResume = true;
+              autoApprovedId = event.value.approvalId;
             } else {
               endedWithInterrupt = true;
             }
@@ -237,8 +243,8 @@ const useChatService = () => {
       if (cancelled) {
         log.info("Freelens Agent stopped: the extension stopped");
         _sendMessage(getNoticeMessage(CANCELLED_NOTICE));
-      } else if (autoApproveAndResume) {
-        await runAgent({ kind: "resume", answer: "yes" }, retryContext);
+      } else if (autoApprovedId) {
+        await answerApproval("yes", autoApprovedId);
       }
     } catch (error) {
       log.error("Error while running Freelens Agent: ", error);
