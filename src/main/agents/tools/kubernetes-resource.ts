@@ -1,3 +1,4 @@
+import { Main } from "@freelensapp/extensions";
 import { interrupt } from "@langchain/langgraph";
 import { stringify as stringifyYaml } from "yaml";
 import { PreferencesStore } from "../../../common/store";
@@ -710,21 +711,7 @@ interface PodMetadata {
   finalizers?: string[];
 }
 
-// The HTTP status of a failed request. The host's JsonApi throws a
-// `JsonApiErrorParsed`, which keeps the API server's Status as `error`; a GET
-// answered with 403 throws the Status itself.
-function statusCodeOf(error: unknown): number | undefined {
-  if (!error || typeof error !== "object") {
-    return undefined;
-  }
-  const { code, error: status } = error as { code?: unknown; error?: { code?: unknown } };
-  if (typeof code === "number") {
-    return code;
-  }
-  return typeof status?.code === "number" ? status.code : undefined;
-}
-
-const isNotFound = (error: unknown) => statusCodeOf(error) === 404;
+const isNotFound = (error: unknown) => Main.K8sApi.getStatusCode(error) === 404;
 
 // The metadata of the pod at the path, or `undefined` when there is none.
 async function loadPodMetadata(api: KubeJsonApi, path: string): Promise<PodMetadata | undefined> {

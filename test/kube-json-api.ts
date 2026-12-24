@@ -51,11 +51,12 @@ export const DISCOVERY = {
 };
 
 // What the host's JsonApi throws for a path the API server does not have: a
-// `JsonApiErrorParsed`, which keeps the API server's Status as `error`.
+// `JsonApiErrorParsed`, whose `code` is the one of the API server's Status.
 const notFound = (path: string) => {
   const message = `${path} not found`;
   return {
     isUsedForNotification: false,
+    code: 404,
     error: { kind: "Status", apiVersion: "v1", status: "Failure", reason: "NotFound", code: 404, message },
     messages: [message],
   };
