@@ -40,7 +40,7 @@ export const Message = ({ message }: MessageProps) => {
               } else if ("no" === option) {
                 chatService.changeInterruptStatus(message.messageId, false);
               }
-              chatService.resumeInterrupt(option);
+              chatService.resumeInterrupt(option, message.approvalId);
             }}
           />
         </>

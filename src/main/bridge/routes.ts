@@ -36,7 +36,11 @@ export const parseConversationRequest = (body: unknown): ConversationRequest => 
 const parseRunInput = (input: unknown): AgentRunInput => {
   const record = requireRecord(input);
   if (record.kind === "resume") {
-    return { kind: "resume", answer: requireString(record, "answer") };
+    return {
+      kind: "resume",
+      answer: requireString(record, "answer"),
+      approvalId: requireString(record, "approvalId"),
+    };
   }
   if (record.kind === "message") {
     const summary = typeof record.summary === "string" ? record.summary : null;

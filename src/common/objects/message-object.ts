@@ -9,6 +9,8 @@ import { MessageType } from "./message-type";
 export interface RetryContext {
   kind: "message" | "resume" | "explain";
   text: string;
+  // The approval a "resume" answers.
+  approvalId?: string;
 }
 
 export interface MessageObject {
@@ -28,6 +30,8 @@ export interface MessageObject {
   resources?: string;
   options?: string[];
   approved?: boolean | null;
+  // Names the approval of an interrupt in the run that answers it.
+  approvalId?: string;
   // Marks an agent error message that should render a "Retry" button. The
   // `retryContext` carries everything needed to re-run the failed query.
   error?: boolean;

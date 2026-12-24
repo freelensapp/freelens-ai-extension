@@ -19,6 +19,10 @@ minimumReleaseAgeExclude:
   # takes as soon as they are out.
   - electron
 
+permissions:
+  ai:
+    skills: false
+
 shellEmulator: true
 
 # Fail the install, instead of printing one warning line, when a library the

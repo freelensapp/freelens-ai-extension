@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { finishPart, messageText, scriptedModel, textParts, toolCallPart } from "../../../test/mock-language-model";
 import { BRIDGE_TOKEN_HEADER, BridgeRoute } from "../../common/bridge/protocol";
 import { readSseEvents } from "../../common/bridge/sse";
 import { AgentStateStore, PreferencesStore } from "../../common/store";
@@ -6,44 +7,26 @@ import { AgentRuntime } from "../agents/agent-runtime";
 import { createBridgeRoutes, parseAgentRunRequest, parseConversationRequest, parseExplainRequest } from "./routes";
 import { type BridgeServer, startBridgeServer } from "./server";
 
-import type { AgentRunRequest } from "../../common/bridge/protocol";
+import type { AgentRunRequest, ApprovalRequest } from "../../common/bridge/protocol";
 
-// The agents of a real runtime, reduced to the structure of the MCP agent: a
-// model node that asks for a tool when the prompt names one, and a node that
-// asks for its approval with `interrupt()` before anything runs. No model and
-// no tool is called.
-vi.mock("../agents/freelens-agent-system", async () => {
-  const { AIMessage } = await import("@langchain/core/messages");
-  const { interrupt, MemorySaver, MessagesAnnotation, StateGraph } = await import("@langchain/langgraph");
-  const buildAgentSystem = () =>
-    new StateGraph(MessagesAnnotation)
-      .addNode("agent", (state) => {
-        const prompt = String(state.messages[state.messages.length - 1]?.content);
-        return {
-          messages: prompt.includes("pods")
-            ? [new AIMessage({ content: "", tool_calls: [{ id: "call-1", name: "kubectl_get", args: {} }] })]
-            : [new AIMessage(`answer to: ${prompt}`)],
-        };
-      })
-      .addNode("shouldContinue", (state) => {
-        const lastMessage = state.messages[state.messages.length - 1] as InstanceType<typeof AIMessage>;
-        if (!lastMessage.tool_calls?.length) {
-          return {};
-        }
-        const review = interrupt({
-          question: "The agent has requested to use a tool",
-          options: ["yes", "no"],
-          actionToApprove: { action: ["kubectl_get"] },
-          requestString: "The agent wants to use this tool: kubectl_get",
-        });
-        return { messages: [new AIMessage(`approved: ${review}`)] };
-      })
-      .addEdge("__start__", "agent")
-      .addEdge("agent", "shouldContinue")
-      .addEdge("shouldContinue", "__end__")
-      .compile({ checkpointer: new MemorySaver() });
-  return { useFreeLensAgentSystem: () => ({ buildAgentSystem, availableTools: [] }) };
-});
+// The model of a real runtime, scripted: it asks to delete a pod when the
+// prompt names pods, which waits on the user's approval before anything runs,
+// and otherwise answers with what it saw last. The tool acts on a cluster
+// Freelens does not know, so it answers with a message and sends nothing.
+const model = () =>
+  scriptedModel((prompt) => {
+    const last = prompt.at(-1);
+    if (last?.role === "user" && messageText(last).includes("pods")) {
+      return [
+        toolCallPart("deletePod", { name: "web-1", namespace: "default", mode: "evict" }),
+        finishPart("tool-calls"),
+      ];
+    }
+    return [
+      ...textParts(`${last?.role === "tool" ? "tool saw" : "answer to"}: ${messageText(last)}`),
+      finishPart("stop"),
+    ];
+  });
 
 describe("parseAgentRunRequest", () => {
   it("reads a message run", () => {
@@ -64,8 +47,12 @@ describe("parseAgentRunRequest", () => {
 
   it("reads the answer of a resume run", () => {
     expect(
-      parseAgentRunRequest({ clusterId: "c1", conversationId: "t1", input: { kind: "resume", answer: "yes" } }).input,
-    ).toEqual({ kind: "resume", answer: "yes" });
+      parseAgentRunRequest({
+        clusterId: "c1",
+        conversationId: "t1",
+        input: { kind: "resume", answer: "yes", approvalId: "a1" },
+      }).input,
+    ).toEqual({ kind: "resume", answer: "yes", approvalId: "a1" });
   });
 
   it.each([
@@ -73,6 +60,10 @@ describe("parseAgentRunRequest", () => {
     [{ conversationId: "t1", input: { kind: "message", text: "hi" } }, 'The request has no "clusterId".'],
     [{ clusterId: "c1", input: { kind: "message", text: "hi" } }, 'The request has no "conversationId".'],
     [{ clusterId: "c1", conversationId: "t1" }, "The request has no JSON body."],
+    [
+      { clusterId: "c1", conversationId: "t1", input: { kind: "resume", answer: "yes" } },
+      'The request has no "approvalId".',
+    ],
     [{ clusterId: "c1", conversationId: "t1", input: { kind: "other" } }, "The run input has an unknown kind."],
     [{ clusterId: "c1", conversationId: "t1", input: { kind: "message", text: "" } }, 'The request has no "text".'],
   ])("refuses %j", (body, message) => {
@@ -183,7 +174,8 @@ describe("createBridgeRoutes over HTTP", () => {
     });
 
     const startRuntime = async () => {
-      runtime = new AgentRuntime();
+      const agentModel = model();
+      runtime = new AgentRuntime(undefined, () => agentModel);
       bridge = await startBridgeServer({
         token: TOKEN,
         routes: createBridgeRoutes({ runtime, fetchModelPricing: async () => ({}) }),
@@ -205,12 +197,15 @@ describe("createBridgeRoutes over HTTP", () => {
     it("answers a pending approval", async () => {
       const base = await startRuntime();
 
-      expect(await run(base, { kind: "message", text: "list the pods" })).toContainEqual(
-        expect.objectContaining({ type: "interrupt" }),
-      );
-      const resumed = await run(base, { kind: "resume", answer: "yes" });
+      const events: { type: string; value?: ApprovalRequest }[] = await run(base, {
+        kind: "message",
+        text: "list the pods",
+      });
+      const approvalId = events.find(({ type }) => type === "interrupt")?.value?.approvalId ?? "";
+      expect(approvalId).not.toBe("");
+      const resumed = await run(base, { kind: "resume", answer: "yes", approvalId });
 
-      expect(textOf(resumed)).toContain("approved: yes");
+      expect(textOf(resumed)).toContain('tool saw: The cluster "c1" of this chat is not known to Freelens.');
       expect(resumed.at(-1)).toEqual({ type: "done" });
     });
 
@@ -219,7 +214,7 @@ describe("createBridgeRoutes over HTTP", () => {
       await run(base, { kind: "message", text: "list the pods" });
       await post(base, BridgeRoute.clear, { clusterId: "c1", conversationId: "t1" });
 
-      expect(await run(base, { kind: "resume", answer: "hello" })).toEqual([
+      expect(await run(base, { kind: "resume", answer: "hello", approvalId: "a1" })).toEqual([
         {
           type: "error",
           error: { message: "There is no pending approval to answer.", code: "no-pending-approval" },

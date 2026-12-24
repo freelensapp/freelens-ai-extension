@@ -16,6 +16,7 @@ import type { Renderer } from "@freelensapp/extensions";
 import type { AgentRunEvent, AgentRunRequest, ApprovalRequest } from "../../../common/bridge/protocol";
 
 const APPROVAL: ApprovalRequest = {
+  approvalId: "approval-1",
   question: "The agent has requested to use a tool",
   options: ["yes", "no"],
   actionToApprove: { action: ["kubectl_get"] },
@@ -110,7 +111,25 @@ describe("useChatService", () => {
     fireEvent.click(screen.getByRole("button", { name: "Say hello" }));
 
     await waitFor(() => expect(runRequests).toHaveLength(2));
-    expect(runRequests[1]?.input).toEqual({ kind: "resume", answer: "hello" });
+    expect(runRequests[1]?.input).toEqual({ kind: "resume", answer: "hello", approvalId: "approval-1" });
+  });
+
+  it("answers every approval by its own id when approvals are bypassed", async () => {
+    PreferencesStore.getInstanceOrCreate<PreferencesStore>().bypassApprovals = true;
+    runs = [
+      [{ type: "interrupt", value: APPROVAL }],
+      [{ type: "interrupt", value: { ...APPROVAL, approvalId: "approval-2" } }],
+      [{ type: "text", text: "Both done" }],
+    ];
+    renderChat();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ask for a tool" }));
+
+    await screen.findByText(/Both done/);
+    expect(runRequests.slice(1).map(({ input }) => input)).toEqual([
+      { kind: "resume", answer: "yes", approvalId: "approval-1" },
+      { kind: "resume", answer: "yes", approvalId: "approval-2" },
+    ]);
   });
 
   it("sends the next message as a new prompt once the chat with a pending approval is cleared", async () => {
@@ -144,7 +163,7 @@ describe("useChatService", () => {
     fireEvent.click(screen.getByRole("button", { name: "Say hello" }));
 
     await screen.findByText(/There is no pending approval to answer/);
-    expect(runRequests[1]?.input).toEqual({ kind: "resume", answer: "hello" });
+    expect(runRequests[1]?.input).toEqual({ kind: "resume", answer: "hello", approvalId: "approval-1" });
     expect(isInterrupted()).toBe(false);
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 

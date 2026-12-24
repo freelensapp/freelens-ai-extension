@@ -44,8 +44,9 @@ export interface ConversationRequest {
 export type AgentRunInput =
   // A prompt typed by the user. `summary` seeds a just compacted session.
   | { kind: "message"; text: string; summary?: string | null }
-  // The answer picked for a pending approval ("yes" or "no").
-  | { kind: "resume"; answer: string };
+  // The answer picked for a pending approval ("yes" or "no"), and which one it
+  // answers: a repeated answer never reaches the approval that came after it.
+  | { kind: "resume"; answer: string; approvalId: string };
 
 export interface AgentRunRequest extends ConversationRequest {
   input: AgentRunInput;
@@ -78,6 +79,8 @@ export type ModelPricingResponse = ModelPricingMap;
 // What an approval interrupt carries; the renderer renders it and answers with
 // a `resume` run.
 export interface ApprovalRequest {
+  // Names the approval in the `resume` run that answers it.
+  approvalId: string;
   question: string;
   options: string[];
   actionToApprove: { action: string | string[]; [key: string]: unknown };
@@ -131,6 +134,7 @@ export type ExplainEvent =
 export const isApprovalRequest = (value: unknown): value is ApprovalRequest =>
   typeof value === "object" &&
   value !== null &&
+  "approvalId" in value &&
   "question" in value &&
   "options" in value &&
   "actionToApprove" in value &&
