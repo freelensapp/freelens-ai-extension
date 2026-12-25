@@ -12,13 +12,23 @@ import { isSameModel } from "./model-list";
 export interface ReadinessPreferences {
   models: CustomModel[];
   selection: CustomModel | undefined;
+  enabledProviders: AIProviders[];
   savedKeys: AIProviders[];
   environmentKeys: Partial<Record<AIProviders, string>>;
 }
 
-/** The models whose provider has an API key, saved or in main's environment. */
-export const usableModels = ({ models, savedKeys, environmentKeys }: ReadinessPreferences): CustomModel[] =>
-  models.filter(({ provider }) => savedKeys.includes(provider) || environmentKeys[provider] !== undefined);
+/** The models of the providers that are turned on, with an API key or without. */
+export const offeredModels = ({
+  models,
+  enabledProviders,
+}: Pick<ReadinessPreferences, "models" | "enabledProviders">): CustomModel[] =>
+  models.filter(({ provider }) => enabledProviders.includes(provider));
+
+/** The offered models whose provider has an API key, saved or in main's environment. */
+export const usableModels = (preferences: ReadinessPreferences): CustomModel[] =>
+  offeredModels(preferences).filter(
+    ({ provider }) => preferences.savedKeys.includes(provider) || preferences.environmentKeys[provider] !== undefined,
+  );
 
 /** Whether the selected model can be used. */
 export const isAgentConfigured = (preferences: ReadinessPreferences): boolean => {

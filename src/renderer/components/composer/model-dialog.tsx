@@ -1,6 +1,7 @@
 import { Renderer } from "@freelensapp/extensions";
 import { observer } from "mobx-react";
 import { PROVIDERS } from "../../../common/provider/ai-models";
+import { offeredModels } from "../../../common/provider/chat-readiness";
 import { isSameModel, modelKey } from "../../../common/provider/model-list";
 import { PreferencesStore } from "../../../common/store";
 import { useApplicationStatusStore } from "../../context/application-context";
@@ -11,7 +12,7 @@ const {
   Component: { Icon },
 } = Renderer;
 
-/** Picks one of the models of the preferences. */
+/** Picks one of the models of the preferences whose provider is turned on. */
 export const ModelDialog = observer(({ onClose }: { onClose: () => void }) => {
   const { navigateToPreferences } = useApplicationStatusStore();
   const preferences = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
@@ -20,7 +21,7 @@ export const ModelDialog = observer(({ onClose }: { onClose: () => void }) => {
   return (
     <Dialog title="Switch model" onClose={onClose}>
       <div role="listbox" aria-label="Models">
-        {preferences.models.map((model) => {
+        {offeredModels(preferences).map((model) => {
           const selected = selection !== undefined && isSameModel(model, selection);
           return (
             <button

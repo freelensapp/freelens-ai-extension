@@ -12,6 +12,7 @@ const gatewayClaude = { provider: OPEN_AI, name: "claude-opus-5-6" };
 const preferences = (changes: Partial<ReadinessPreferences>): ReadinessPreferences => ({
   models: [gpt, claude, gatewayClaude],
   selection: gpt,
+  enabledProviders: [OPEN_AI, ANTHROPIC],
   savedKeys: [],
   environmentKeys: {},
   ...changes,
@@ -34,11 +35,19 @@ describe("isAgentConfigured", () => {
     expect(isAgentConfigured(preferences({ selection: claude, savedKeys: [OPEN_AI] }))).toBe(false);
     expect(isAgentConfigured(preferences({ selection: gatewayClaude, savedKeys: [OPEN_AI] }))).toBe(true);
   });
+
+  it("is false while the provider of the selected model is turned off, whatever key it has", () => {
+    const keys = { savedKeys: [OPEN_AI], environmentKeys: { [OPEN_AI]: "OPENAI_API_KEY" } };
+    expect(isAgentConfigured(preferences({ ...keys, enabledProviders: [ANTHROPIC] }))).toBe(false);
+  });
 });
 
 describe("usableModels", () => {
   it("lists the models of the providers with a key", () => {
     expect(usableModels(preferences({ savedKeys: [ANTHROPIC] }))).toEqual([claude]);
+    expect(usableModels(preferences({ savedKeys: [ANTHROPIC, OPEN_AI], enabledProviders: [ANTHROPIC] }))).toEqual([
+      claude,
+    ]);
     expect(usableModels(preferences({}))).toEqual([]);
   });
 });

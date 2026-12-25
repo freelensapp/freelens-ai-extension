@@ -196,6 +196,7 @@ describe("Composer", () => {
     const claude = { provider: AIProviders.ANTHROPIC, name: preferences().selectedModel };
     preferences().models = [...preferences().models, claude];
     preferences().savedKeys = [AIProviders.ANTHROPIC];
+    preferences().setProviderEnabled(AIProviders.ANTHROPIC, true);
     await renderComposer();
 
     expect(button("Configure agent")).toBeDefined();
@@ -206,6 +207,16 @@ describe("Composer", () => {
 
     expect(preferences().selection).toEqual(claude);
     expect(screen.queryByRole("button", { name: "Configure agent" })).toBeNull();
+  });
+
+  it("does not offer the models of a provider that is turned off", async () => {
+    preferences().models = [...preferences().models, { provider: AIProviders.ANTHROPIC, name: "claude-opus-5-6" }];
+    preferences().savedKeys = [AIProviders.OPEN_AI, AIProviders.ANTHROPIC];
+    await renderComposer();
+
+    fireEvent.click(button(/^Model: /));
+
+    expect(within(screen.getByRole("dialog")).queryByRole("option", { name: /Anthropic/ })).toBeNull();
   });
 
   it("leads to the preferences while no agent is configured", async () => {

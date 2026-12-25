@@ -1048,7 +1048,8 @@ store; there is no hardcoded model enum. What `PreferencesStore` needs lives in
   asked by the chat input and by Explain in main. The store has no key, only
   `savedKeys`, the providers with a saved one, and `environmentKeys`, the variable
   that has the key of a provider, which main sets, as the renderer has no
-  environment of its own.
+  environment of its own. The provider also has to be in `enabledProviders`: its
+  switch in the preferences shows its fields, and turning it off removes no key.
 - `model-pricing.ts`, `token-estimate.ts` — the pure cost and token math, used
   by both processes.
 

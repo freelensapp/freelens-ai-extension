@@ -136,6 +136,7 @@ describe("PreferencesPage", () => {
 
   it("selects an added model that can be used when the selected one cannot", () => {
     store().savedKeys = [AIProviders.ANTHROPIC];
+    store().setProviderEnabled(AIProviders.ANTHROPIC, true);
     render(<PreferencesPage extension={extension} />);
 
     fireEvent.click(within(selects()[0]).getByRole("button", { name: "Anthropic" }));
@@ -149,7 +150,35 @@ describe("PreferencesPage", () => {
     expect(store().selectedModel).toBe("claude-opus-5-6");
   });
 
+  it("shows the fields of a provider, and offers it for a new model, only while it is turned on", () => {
+    store().savedKeys = [AIProviders.ANTHROPIC];
+    render(<PreferencesPage extension={extension} />);
+    const toggle = (label: string) => fireEvent.click(screen.getByRole("switch", { name: `Use ${label}` }));
+    const keyField = (label: string) => screen.queryByRole("group", { name: `${label} API key` });
+
+    expect(keyField("OpenAI")).not.toBeNull();
+    expect(keyField("Anthropic")).toBeNull();
+    expect(keyField("Google Gemini")).toBeNull();
+    expect(within(selects()[0]).queryByRole("button", { name: "Anthropic" })).toBeNull();
+
+    toggle("Anthropic");
+    expect(store().toJSON().enabledProviders).toEqual([AIProviders.OPEN_AI, AIProviders.ANTHROPIC]);
+    expect(keyField("Anthropic")).not.toBeNull();
+    expect(screen.getByPlaceholderText("Model name, e.g. claude-opus-5-6")).toBeDefined();
+
+    toggle("Anthropic");
+    expect(keyField("Anthropic")).toBeNull();
+    expect(store().toJSON().savedKeys).toEqual([AIProviders.ANTHROPIC]);
+    expect(screen.getByPlaceholderText("Model name, e.g. gpt-6.1-sol")).toBeDefined();
+
+    toggle("OpenAI");
+    expect(screen.getAllByText("OpenAI (off)")).toHaveLength(store().models.length);
+    expect(screen.getByText("Turn on a provider to add its models.")).toBeDefined();
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
   it("saves the base URL of each provider on its own", () => {
+    store().setProviderEnabled(AIProviders.ANTHROPIC, true);
     render(<PreferencesPage extension={extension} />);
 
     fireEvent.change(screen.getByPlaceholderText("https://api.anthropic.com/v1"), {

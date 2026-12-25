@@ -10,6 +10,8 @@ const DEFAULT_SELECTED_MODEL = DEFAULT_MODELS[0]?.name ?? "";
 const DEFAULT_OPENAI_BASE_URL = PROVIDERS[AIProviders.OPEN_AI].defaultBaseUrl;
 const DEFAULT_ANTHROPIC_BASE_URL = PROVIDERS[AIProviders.ANTHROPIC].defaultBaseUrl;
 const DEFAULT_GOOGLE_BASE_URL = PROVIDERS[AIProviders.GOOGLE].defaultBaseUrl;
+// The one that an earlier version had, so that its users find their settings.
+const DEFAULT_ENABLED_PROVIDERS = [AIProviders.OPEN_AI];
 
 export interface PreferencesModel {
   /**
@@ -22,6 +24,7 @@ export interface PreferencesModel {
   openAIBaseUrl: string;
   anthropicBaseUrl: string;
   googleBaseUrl: string;
+  enabledProviders: AIProviders[];
   openAIReasoningEffort: string;
   disableThinking: boolean;
   aiProxyPort: number | null;
@@ -58,6 +61,9 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
   openAIBaseUrl: string = DEFAULT_OPENAI_BASE_URL;
   anthropicBaseUrl: string = DEFAULT_ANTHROPIC_BASE_URL;
   googleBaseUrl: string = DEFAULT_GOOGLE_BASE_URL;
+  // The providers that the user turned on. The preferences show the fields of these
+  // only, and the chat their models only; the key of another one stays saved.
+  enabledProviders: AIProviders[] = [...DEFAULT_ENABLED_PROVIDERS];
   // Of the models of every provider. The name is the one that saved files have.
   openAIReasoningEffort: string = "";
   disableThinking: boolean = false;
@@ -119,6 +125,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
         openAIBaseUrl: DEFAULT_OPENAI_BASE_URL,
         anthropicBaseUrl: DEFAULT_ANTHROPIC_BASE_URL,
         googleBaseUrl: DEFAULT_GOOGLE_BASE_URL,
+        enabledProviders: [...DEFAULT_ENABLED_PROVIDERS],
         openAIReasoningEffort: "",
         disableThinking: false,
         aiProxyPort: null,
@@ -162,6 +169,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
       openAIBaseUrl: observable,
       anthropicBaseUrl: observable,
       googleBaseUrl: observable,
+      enabledProviders: observable,
       openAIReasoningEffort: observable,
       disableThinking: observable,
       aiProxyPort: observable,
@@ -200,6 +208,12 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
     });
   }
 
+  setProviderEnabled(provider: AIProviders, enabled: boolean) {
+    this.enabledProviders = Object.values(AIProviders).filter((other) =>
+      other === provider ? enabled : this.enabledProviders.includes(other),
+    );
+  }
+
   async updateMcpConfiguration(newMcpConfiguration: string) {
     this.mcpConfiguration = newMcpConfiguration;
   }
@@ -209,6 +223,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
     this.openAIBaseUrl = preferencesModel.openAIBaseUrl || DEFAULT_OPENAI_BASE_URL;
     this.anthropicBaseUrl = preferencesModel.anthropicBaseUrl || DEFAULT_ANTHROPIC_BASE_URL;
     this.googleBaseUrl = preferencesModel.googleBaseUrl || DEFAULT_GOOGLE_BASE_URL;
+    this.enabledProviders = preferencesModel.enabledProviders ?? [...DEFAULT_ENABLED_PROVIDERS];
     this.openAIReasoningEffort = preferencesModel.openAIReasoningEffort ?? "";
     this.disableThinking = preferencesModel.disableThinking ?? false;
     this.aiProxyPort = preferencesModel.aiProxyPort ?? null;
@@ -255,6 +270,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
       openAIBaseUrl: this.openAIBaseUrl,
       anthropicBaseUrl: this.anthropicBaseUrl,
       googleBaseUrl: this.googleBaseUrl,
+      enabledProviders: toJS(this.enabledProviders),
       openAIReasoningEffort: this.openAIReasoningEffort,
       disableThinking: this.disableThinking,
       aiProxyPort: this.aiProxyPort,

@@ -234,11 +234,14 @@ root certificate to be trusted by Ollama's environment.
 
 ### Connecting a model
 
-Open the preferences page and save your API key in the section of its provider:
-OpenAI, Anthropic or Google Gemini. Then add the models that you want to use to the
-list, which starts with those of OpenAI only. You can also provide a key through an
-environment variable of the Freelens process instead, which takes precedence over
-the key of the preferences:
+Open the preferences page, turn on the provider, OpenAI, Anthropic or Google Gemini,
+and save your API key of it. Only OpenAI is on at first. Then add the models that you
+want to use to the list, which starts with those of OpenAI only. A provider that you
+turn off keeps its key, and the chat does not offer its models.
+
+You can also provide a key through an environment variable of the Freelens process
+instead, which takes precedence over the key of the preferences. The provider has to
+be turned on for it too:
 
 | Provider      | Environment variable                                                 |
 | ------------- | -------------------------------------------------------------------- |
