@@ -16,9 +16,16 @@
 // prompt gets an answer that needs a tool call, and "Explain" of the event
 // gets an explanation. Without one, the prompts are skipped and no API key is
 // saved.
+//
+// With a key and a model of Anthropic (ANTHROPIC_API_KEY, ANTHROPIC_API_MODEL, and
+// ANTHROPIC_API_URL for another endpoint with its API) or of Google Gemini
+// (GEMINI_API_KEY and GEMINI_API_MODEL), a prompt goes through that API too. The
+// free plan of Google has limits, and its models are overloaded at times, which
+// skips the test; any other error fails it.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  anthropicEndpoint,
   appReady,
   askAgent,
   clearChat,
@@ -26,11 +33,14 @@ import {
   configureAgentButton,
   connectApp,
   disconnectKindCluster,
+  geminiEndpoint,
   hideTools,
   installExtension,
+  isProviderLimit,
   modelEndpoint,
   openChat,
   openEventsPage,
+  openExtensionPreferences,
   openKindCluster,
   openRowMenu,
   profileDirectory,
@@ -39,6 +49,7 @@ import {
   selectModel,
   sentMessage,
   setModelPreferences,
+  setProviderEnabled,
   setUpCluster,
   showTools,
   tearDownCluster,
@@ -54,6 +65,8 @@ import type { AppSession } from "./extension-helpers";
 
 // A prompt and an answer may take a few minutes each.
 const promptTimeout = 10 * 60 * 1000;
+
+const toolPrompt = "List the names of the namespaces of this cluster, one per line, with the freelens_resources tool.";
 
 describe.skipIf(!(await appReady({ cluster: true })))("chat and menu items", () => {
   let session: AppSession | undefined;
@@ -146,14 +159,10 @@ describe.skipIf(!(await appReady({ cluster: true })))("chat and menu items", () 
       }
 
       await openChat(frame);
-      await selectModel(frame, modelEndpoint.model);
+      await selectModel(frame, modelEndpoint);
       await clearChat(frame);
 
-      const answer = await askAgent(
-        frame,
-        "List the names of the namespaces of this cluster, one per line, with the freelens_resources tool.",
-        "integration-tests",
-      );
+      const answer = await askAgent(frame, toolPrompt, "integration-tests");
 
       expect(answer).toContain("integration-tests");
     },
@@ -199,4 +208,48 @@ describe.skipIf(!(await appReady({ cluster: true })))("chat and menu items", () 
     },
     promptTimeout,
   );
+
+  // The last ones, as each leaves the model of its provider selected and the
+  // provider turned off, with which the chat asks to configure the agent.
+  for (const [provider, endpoint] of [
+    ["Anthropic", anthropicEndpoint],
+    ["Google Gemini", geminiEndpoint],
+  ] as const) {
+    it.skipIf(!endpoint)(
+      `answers a prompt with a tool call through the API of ${provider}`,
+      async ({ skip }) => {
+        if (!endpoint) {
+          return;
+        }
+
+        try {
+          await setModelPreferences(app(), endpoint);
+          frame = await openKindCluster(app());
+          await openChat(frame);
+          await selectModel(frame, endpoint);
+          await clearChat(frame);
+
+          const answer = await askAgent(frame, toolPrompt, "integration-tests");
+
+          expect(answer).toContain("integration-tests");
+
+          if (profileDirectory) {
+            expect(profileFilesWith(profileDirectory, endpoint.apiKey)).toEqual([]);
+          }
+        } catch (error) {
+          if (provider === "Google Gemini" && isProviderLimit(error)) {
+            console.warn(`Google limits the requests or is overloaded, so the test is skipped: ${error}`);
+            skip("Google limits the requests or is overloaded");
+          }
+
+          throw error;
+        } finally {
+          await openExtensionPreferences(app());
+          await setProviderEnabled(app(), provider, false);
+          frame = await openKindCluster(app());
+        }
+      },
+      promptTimeout,
+    );
+  }
 });

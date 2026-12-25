@@ -55,6 +55,13 @@ const chatPageUrl = `/extension/${sanitizedExtensionId}/ai-extension-main-page`;
 const preferencesTitle = "Freelens AI Settings";
 const preferencesInputLabel = "OpenAI API key";
 
+// The placeholders of the base URLs of the providers, which are their defaults.
+const baseUrlPlaceholders = {
+  OpenAI: "https://api.openai.com/v1",
+  Anthropic: "https://api.anthropic.com/v1",
+  "Google Gemini": "https://generativelanguage.googleapis.com/v1beta",
+};
+
 // The placeholder of the chat's composer.
 const composerPlaceholder = "Write a message about this cluster...";
 
@@ -92,6 +99,13 @@ const missingMetricsPattern =
 const devFileRouteFailurePattern = /\[DEV-FILE-ROUTE\]: request for (\S+) failed: /;
 
 const badGatewayPattern = /^Failed to load resource: the server responded with a status of 502\b/;
+
+// What the chat says when the provider of the model limits the requests of the key
+// or is overloaded (`describe-error.ts`; the second one is the text of Google).
+const providerLimitPattern = /is overloaded or limits your requests|exceeded your current quota/i;
+
+/** Whether a prompt failed because of a limit or the load of the provider, and not of the extension. */
+export const isProviderLimit = (error: unknown) => error instanceof Error && providerLimitPattern.test(error.message);
 
 /** The path of a URL, without its query, as the dev file route logs it. */
 const urlPath = (url: string) => (URL.canParse(url) ? new URL(url).pathname : url.replace(/[?#].*$/, ""));
@@ -223,6 +237,12 @@ function collectErrors(window: Page) {
       const text = msg.text().replaceAll(ansiEscapePattern, "");
 
       if (missingMetricsPattern.test(`${text}${location}`)) {
+        return;
+      }
+
+      // The chat shows the same error, which fails the test of the prompt, or
+      // skips it where a limit is expected.
+      if (providerLimitPattern.test(text)) {
         return;
       }
 
@@ -823,26 +843,84 @@ export async function clickMenuItem(menu: Locator, title: string) {
  * skipped.
  */
 export interface ModelEndpoint {
-  baseUrl: string;
+  /** The label of the provider in the preferences. */
+  provider: keyof typeof baseUrlPlaceholders;
+  /** Without one, the base URL of the preferences is left as it is. */
+  baseUrl?: string;
   apiKey: string;
   model: string;
 }
 
 export const modelEndpoint: ModelEndpoint | undefined =
   process.env.LLM_API_URL && process.env.LLM_API_KEY && process.env.LLM_API_MODEL
-    ? { baseUrl: process.env.LLM_API_URL, apiKey: process.env.LLM_API_KEY, model: process.env.LLM_API_MODEL }
+    ? {
+        provider: "OpenAI",
+        baseUrl: process.env.LLM_API_URL,
+        apiKey: process.env.LLM_API_KEY,
+        model: process.env.LLM_API_MODEL,
+      }
     : undefined;
 
-// The placeholders of the inputs of the extension's preferences.
-const apiKeyPlaceholder = "Put here your OpenAI API key";
-const baseUrlPlaceholder = "https://api.openai.com/v1";
-const modelNamePlaceholder = "Model name, e.g. gpt-6.1-sol";
+export const anthropicEndpoint: ModelEndpoint | undefined =
+  process.env.ANTHROPIC_API_KEY && process.env.ANTHROPIC_API_MODEL
+    ? {
+        provider: "Anthropic",
+        baseUrl: process.env.ANTHROPIC_API_URL,
+        apiKey: process.env.ANTHROPIC_API_KEY,
+        model: process.env.ANTHROPIC_API_MODEL,
+      }
+    : undefined;
+
+export const geminiEndpoint: ModelEndpoint | undefined =
+  process.env.GEMINI_API_KEY && process.env.GEMINI_API_MODEL
+    ? { provider: "Google Gemini", apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_API_MODEL }
+    : undefined;
 
 /**
- * Opens the extension's preferences and sets the API key, and with an
- * endpoint its base URL and the model, which is added to the list of models
- * unless it is there. Without an endpoint, the saved key is removed. The key
- * is never logged. The other preferences are left as they are.
+ * Turns a provider on or off with its switch in the extension's preferences,
+ * which have to be open. Its fields show only while it is on.
+ */
+export async function setProviderEnabled(
+  { window }: AppSession,
+  provider: ModelEndpoint["provider"],
+  enabled: boolean,
+) {
+  // The checkbox itself is hidden behind the look of the switch.
+  await window
+    .getByRole("switch", { name: `Use ${provider}`, exact: true })
+    .setChecked(enabled, { force: true, ...viewTimeout });
+}
+
+/**
+ * Adds the model to the list of the extension's preferences, which have to be
+ * open, unless it is there. The provider has to be turned on.
+ */
+export async function addModel({ window }: AppSession, { provider, model }: ModelEndpoint) {
+  // The list of models is a row per model, before the input of a new one. The
+  // stylesheet of the preferences names its classes in camel case.
+  const modelRow = window
+    .locator('[class*="_modelRow_"]')
+    .filter({ has: window.getByText(model, { exact: true }) })
+    .filter({ has: window.getByText(provider, { exact: true }) });
+
+  if (await modelRow.count()) {
+    return;
+  }
+
+  const newModel = window.locator('[class*="_addModelRow_"]');
+
+  await newModel.locator(".Select__control").click();
+  await window.locator(".Select__option").getByText(provider, { exact: true }).click();
+  await newModel.getByPlaceholder(/^Model name, e\.g\. /).fill(model);
+  await newModel.getByRole("button", { name: "Add", exact: true }).click();
+  await modelRow.waitFor(viewTimeout);
+}
+
+/**
+ * Opens the extension's preferences, turns on the provider of the endpoint and
+ * sets its API key, its base URL and the model, which is added to the list of
+ * models unless it is there. Without an endpoint, the saved key of OpenAI is
+ * removed. The key is never logged. The other preferences are left as they are.
  *
  * The key is saved encrypted, so the system needs a secret store: the Keychain
  * on macOS, and on Linux a Secret Service, which the workflow starts.
@@ -851,14 +929,19 @@ export async function setModelPreferences(session: AppSession, endpoint: ModelEn
   await openExtensionPreferences(session);
 
   const { window } = session;
+  const provider = endpoint?.provider ?? "OpenAI";
 
-  // Every provider has such a field.
-  const keyField = window.getByRole("group", { name: preferencesInputLabel, exact: true });
+  await setProviderEnabled(session, provider, true);
+
+  const keyField = window.getByRole("group", { name: `${provider} API key`, exact: true });
   const noKeySaved = keyField.getByText(/^No API key is saved\./);
   const keySaved = keyField.getByText(/^An API key is saved, encrypted\./);
-  const keyInput = window.getByPlaceholder(apiKeyPlaceholder, { exact: true });
 
-  console.log(endpoint ? `set the endpoint ${endpoint.baseUrl} and the model ${endpoint.model}` : "remove the API key");
+  console.log(
+    endpoint
+      ? `set the endpoint ${endpoint.baseUrl ?? `of ${provider}`} and the model ${endpoint.model}`
+      : "remove the API key",
+  );
   await noKeySaved.or(keySaved).waitFor(viewTimeout);
 
   if (!endpoint) {
@@ -870,23 +953,15 @@ export async function setModelPreferences(session: AppSession, endpoint: ModelEn
     return;
   }
 
-  await keyInput.fill(endpoint.apiKey);
+  await keyField.getByPlaceholder(`Put here your ${provider} API key`, { exact: true }).fill(endpoint.apiKey);
   await keyField.getByRole("button", { name: "Save API key", exact: true }).click();
   await keySaved.waitFor(viewTimeout);
 
-  await window.getByPlaceholder(baseUrlPlaceholder, { exact: true }).fill(endpoint.baseUrl);
-
-  // The list of models is a row per model, before the input of a new one. The
-  // stylesheet of the preferences names its classes in camel case.
-  const modelRow = window.locator('[class*="_modelRow_"]').filter({
-    has: window.getByText(endpoint.model, { exact: true }),
-  });
-
-  if (!(await modelRow.count())) {
-    await window.getByPlaceholder(modelNamePlaceholder, { exact: true }).fill(endpoint.model);
-    await window.getByRole("button", { name: "Add", exact: true }).click();
-    await modelRow.waitFor(viewTimeout);
+  if (endpoint.baseUrl) {
+    await window.getByPlaceholder(baseUrlPlaceholders[provider], { exact: true }).fill(endpoint.baseUrl);
   }
+
+  await addModel(session, endpoint);
 }
 
 /**
@@ -1016,9 +1091,10 @@ export async function waitForExtensionPreferences({ window }: AppSession) {
 }
 
 /**
- * Selects the model of the OpenAI provider in the composer, unless it is selected already.
+ * Selects the model of the endpoint in the composer, unless one of its name is
+ * selected already.
  */
-export async function selectModel(frame: Frame, model: string) {
+export async function selectModel(frame: Frame, { provider, model }: Pick<ModelEndpoint, "provider" | "model">) {
   const badge = frame.getByRole("button", { name: /^Model: / });
   const selected = frame.getByRole("button", { name: `Model: ${model}`, exact: true });
 
@@ -1034,7 +1110,7 @@ export async function selectModel(frame: Frame, model: string) {
     .getByRole("dialog", { name: "Switch model", exact: true })
     .getByRole("option")
     .filter({ has: frame.getByText(model, { exact: true }) })
-    .filter({ has: frame.getByText("OpenAI", { exact: true }) })
+    .filter({ has: frame.getByText(provider, { exact: true }) })
     .click(viewTimeout);
   await selected.waitFor(viewTimeout);
 }

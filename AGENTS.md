@@ -794,6 +794,8 @@ either process:
   `integration-tests`. "Explain" of the event then sends the event's message,
   and the run has to end with an answer and no error. Each clears the chat
   first, which also clears the conversation of the agents in main.
+- With an endpoint of Anthropic or of Google Gemini, the last tests send the same
+  prompt through the API of each.
 
 The endpoint is `LLM_API_URL`, `LLM_API_KEY` and `LLM_API_MODEL`, an
 OpenAI-compatible API such as a LiteLLM proxy. `vitest.integration.config.ts`
@@ -811,6 +813,27 @@ The key is typed into its input, saved, and never logged. With
 `FREELENS_INTEGRATION_TESTING_DIR` set for the tests too, as in the workflow,
 the session then checks that no JSON file of the profile holds the key and that
 the preferences file has no key and no token.
+
+`ANTHROPIC_API_KEY`, `ANTHROPIC_API_MODEL` and, for an endpoint other than
+Anthropic's, `ANTHROPIC_API_URL` are the endpoint of the Anthropic provider. In the
+workflow it is the Anthropic API that DeepSeek serves next to its own, at
+`/anthropic/v1` of `LLM_API_URL`, with the same key; an endpoint of another vendor
+in `LLM_API_URL` needs a path of its own there. DeepSeek answers a name of Claude
+with a model of its own, so the test asks for `claude-haiku-5-5`, and the extension
+sends what it sends to that Claude: adaptive thinking, `block_binding`, the cache
+and the ids of the tool calls. DeepSeek ignores the beta headers and the cache, so
+the test proves the stream and the tool loop, not that Anthropic accepts the
+request; that takes a check by hand with a key of Anthropic.
+
+The key of Gemini is `GEMINI_API_KEY`, a secret of the repository, and its model
+`GEMINI_API_MODEL`, which the workflow sets to a model of the free plan unless a
+variable of the repository names another one. The free plan has limits per minute
+and day, and Google answers with a 503 when a model is overloaded. `isProviderLimit`
+knows both by the text of the chat's error and skips the test with a warning, or
+they would fail pull requests at random; any other error fails it. So a skipped
+test in CI means that Gemini was not checked. The texts come from
+`describe-error.ts` and from Google. Both tests turn their provider off again at the
+end: with the selected model unusable, the next run finds "Configure agent".
 
 The tests are deterministic, so nothing retries them: the config sets no
 `retry`, and the workflow runs the step once, under `timeout 600`. A retry
@@ -909,11 +932,12 @@ compiles the directory with Node and the DOM, because the callbacks of
 `@freelensapp/extensions`, which declare `globalThis.FreelensExtensionApi` for
 them.
 
-Seven variables configure the sessions. `FREELENS_CDP_URL` is the CDP endpoint
+Twelve variables configure the sessions. `FREELENS_CDP_URL` is the CDP endpoint
 (`http://127.0.0.1:9223` by default), `FREELENS_MAIN_LOG` the main log,
 `TEST_KIND_CLUSTER_NAME` names the kind cluster (`kind` by default, `freelens`
 in the workflow), `LLM_API_URL`, `LLM_API_KEY` and `LLM_API_MODEL` the model
-endpoint, and `FREELENS_INTEGRATION_TESTING_DIR` the directory of the fresh
+endpoint, `ANTHROPIC_API_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_API_MODEL`,
+`GEMINI_API_KEY` and `GEMINI_API_MODEL` those of the native providers, and `FREELENS_INTEGRATION_TESTING_DIR` the directory of the fresh
 profile Freelens dev was started with, if it was. Every kubectl call names its context, `kind-<name>`, so a run
 never acts on the current context. The checkout to install, and the fixtures,
 are found from the location of the helpers. Outside CI a session skips with a
@@ -927,7 +951,9 @@ leave this checkout installed in place, uninstalling another installation of
 the extension, clear the chat of the kind cluster, change the API key, the
 base URL and the list of models in the extension's preferences, and leave the
 kind cluster disconnected, with the namespace filter set to
-`integration-tests`. Without a model endpoint they leave no API key saved.
+`integration-tests`. Without a model endpoint they leave no API key of OpenAI
+saved. With an endpoint of Anthropic or Gemini they save its key, and base URL, in
+place of those there, and leave the provider turned off.
 They touch no other cluster of the catalog. The profile lists the kind cluster
 only once its kubeconfig is in "Kubeconfig Syncs" (see "Checking the
 Extension in Freelens Dev"); without it the cluster session fails on the

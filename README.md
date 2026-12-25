@@ -578,7 +578,20 @@ LLM_API_KEY=sk-...
 LLM_API_MODEL=gpt-5.4-mini
 ```
 
-Without them the prompts are skipped and no API key is left saved.
+Without them the prompts are skipped and no API key of OpenAI is left saved.
+
+One more prompt goes to the API of Anthropic and one to that of Google, each with
+the variables of its own. `ANTHROPIC_API_URL` is only for another endpoint with the
+API of Anthropic, such as the one of DeepSeek. The prompt to Google is skipped when
+it limits the requests of the key or is overloaded.
+
+```sh
+ANTHROPIC_API_URL=https://api.deepseek.com/anthropic/v1
+ANTHROPIC_API_KEY=sk-...
+ANTHROPIC_API_MODEL=claude-haiku-5-5
+GEMINI_API_KEY=...
+GEMINI_API_MODEL=gemini-3.5-flash-lite
+```
 
 Optional variables:
 
