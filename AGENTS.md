@@ -136,7 +136,7 @@ src/
   common/store/                  # ExtensionStores shared by both processes
   common/provider/, service/     # Pure model, pricing, token and compaction helpers
   common/chat/                   # The ready questions of the prompt field
-  common/agent/, objects/        # Namespaces of the stored conversations; the chat message objects
+  common/agent/, objects/        # Namespaces of the stored conversations, permission modes, the default base prompt; the chat message objects
   common/utils/                  # Logger factory, redaction, ids
 test/                            # Test stub of @freelensapp/extensions and test support
 environment-tests/               # Probes that prove the per-environment type check (see "TypeScript")
@@ -176,7 +176,11 @@ Kubernetes tools"), and the views use the host's `KubeEvent` only. So
   view, so `engines.freelens` does not admit one (`^2.2.0`).
 - **Preferences.** `src/renderer/pages/preferences/preferences-page.tsx` is
   the `Input` of the one `appPreferences` entry, an `observer` that writes
-  `PreferencesStore` directly; text areas commit on blur. It is styled by its
+  `PreferencesStore` directly. A text of several lines is edited in the host's
+  `MonacoEditor` (`components/text-editor/`) and committed when the focus leaves
+  the editor, never on each change: a changed MCP configuration stops the running
+  servers. The host's editor has no focus events, so the wrapper listens to the
+  ones that bubble. It is styled by its
   CSS module, and its controls follow the theme through the host's variables
   (`--inputControlBackground`, `--inputControlBorder`,
   `--inputControlHoverBorder`, `--textColorPrimary`), never hard-coded colours.
@@ -609,7 +613,8 @@ secret store), the namespace store and
 the terminal of
 `Renderer.Component`, and plain DOM stand-ins for the host components the views
 render (`Button`, `Icon`, `Input`, `Switch`, `HorizontalLine`, `MonacoEditor`,
-which shows its value as text, and `Select`, a button per option and one that
+which shows its value as text, or as a text area when it can be edited, and
+`Select`, a button per option and one that
 clears it with `null`). Extend it
 when a test needs
 more of the host; it is runtime only, the types stay the real declaration's.
@@ -1079,8 +1084,21 @@ endpoint. The rest is in `src/main/provider/`:
 - `model-pricing-provider.ts` — fetches `/model/info` of the endpoint, with the
   key, and the public LiteLLM price list, without it; served to the renderer
   by the `/model/pricing` route of the bridge.
-- `agent-rules*.ts`, `prompt-template-provider.ts` — the system prompts and the
-  custom agent rules of the preferences.
+- `agent-rules*.ts` — the instructions of the Freelens agent, read from the
+  preferences for every run; `prompt-template-provider.ts` — the prompt of
+  Explain.
+
+### The base prompt
+
+The instructions of the Freelens agent are the base prompt and the custom agent
+rules after it. The base prompt is `DEFAULT_BASE_PROMPT`
+(`src/common/agent/base-prompt.ts`), unless the user turned `basePromptEnabled`
+on; the preferences page hides it until then. The store keeps an empty string for
+a text equal to the default, so only a user who changed the prompt misses the
+default of a later version. So a change of the tools that needs a new instruction
+must not rely on the default alone: put it into the description of the tool. The
+prompt only guides the agent; `requiresApproval()` decides what the user is asked
+about, whatever the prompt says.
 
 ### The API key
 
@@ -1137,7 +1155,7 @@ on the request the client sends.
 The agents run in main (`src/main/agents/`), not in the renderer, on the
 Vercel AI SDK (`ai`). There are two, each a `ToolLoopAgent` built for every run
 (`agents.ts`): the Freelens agent, one agent with all the Kubernetes tools and
-the instructions of `AGENT_PROMPT_TEMPLATE`, and the MCP agent, with the tools
+the instructions of the preferences (see "The base prompt"), and the MCP agent, with the tools
 of the user's MCP servers and no instructions of its own. The API key, the MCP
 processes and the host's fetch stay in main. Keep the AI SDK out of the
 renderer: the renderer bundle carries no `ai`, `@ai-sdk/*` or `zod`, and a view

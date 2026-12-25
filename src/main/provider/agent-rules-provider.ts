@@ -1,11 +1,14 @@
+import { DEFAULT_BASE_PROMPT } from "../../common/agent/base-prompt";
 import { PreferencesStore } from "../../common/store";
 import { appendCustomAgentRules } from "./agent-rules";
 
-// Store-aware wrapper around `appendCustomAgentRules`: reads the custom agent
-// rules from the preferences store and appends them to the given base prompt.
-// Agents call this when building their system message so user-provided rules
-// extend every session.
-export const withCustomAgentRules = (basePrompt: string): string => {
-  const preferencesStore = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
-  return appendCustomAgentRules(basePrompt, preferencesStore.customAgentRules);
+/**
+ * The instructions of the Freelens agent, from the preferences: the base prompt,
+ * the user's own only while it is turned on, and the custom agent rules after it.
+ * Read for every run, so a change applies from the next message.
+ */
+export const agentInstructions = (): string => {
+  const { basePromptEnabled, basePrompt, customAgentRules } = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
+  const base = (basePromptEnabled && basePrompt.trim()) || DEFAULT_BASE_PROMPT;
+  return appendCustomAgentRules(base, customAgentRules);
 };

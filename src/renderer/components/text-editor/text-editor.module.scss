@@ -1,0 +1,10 @@
+.editor {
+  resize: vertical;
+  overflow: hidden;
+  border: 1px solid var(--inputControlBorder);
+  border-radius: 4px;
+
+  &:hover {
+    border-color: var(--inputControlHoverBorder);
+  }
+}

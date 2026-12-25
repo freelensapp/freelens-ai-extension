@@ -85,32 +85,3 @@
   margin-bottom: 8px;
   font-weight: bold;
 }
-
-// The text areas follow the theme through the host's variables for input
-// controls, in the light and the dark theme.
-.textarea {
-  width: 100%;
-  padding: 8px;
-  border: 1px solid var(--inputControlBorder);
-  border-radius: 4px;
-  background: var(--inputControlBackground);
-  color: var(--textColorPrimary);
-  font-family: monospace;
-  font-size: 14px;
-
-  &:hover {
-    border-color: var(--inputControlHoverBorder);
-  }
-}
-
-.promptShortcuts {
-  min-height: 80px;
-}
-
-.agentRules {
-  min-height: 150px;
-}
-
-.mcpConfiguration {
-  min-height: 250px;
-}

@@ -360,6 +360,10 @@ Models](#available-models)).
 - **OpenAI-compatible gateways** for reaching other providers, with built-in
   handling for DeepSeek and other "thinking" models.
 - **Custom agent rules** can be added from the preferences to steer the agent.
+- **Base prompt**: turn on "Change the base prompt" in the preferences to replace
+  the instructions of the agent itself. A changed one is not updated with the
+  extension, so the custom agent rules are the better place for your own
+  instructions.
 
 **Security**
 
