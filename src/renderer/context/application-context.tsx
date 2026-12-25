@@ -24,9 +24,10 @@ import type {
   CompactResponse,
   ModelPricingResponse,
   ToolDescription,
+  ToolResultView,
   ToolsResponse,
 } from "../../common/bridge/protocol";
-import type { MessageObject } from "../../common/objects/message-object";
+import type { MessageObject, ToolCall } from "../../common/objects/message-object";
 
 export interface AppContextType {
   // The cluster of this frame, sent with every request to the agents.
@@ -78,6 +79,9 @@ export interface AppContextType {
   removeMessage: (messageId: string) => void;
   removeErrorMessages: () => void;
   updateLastMessage: (newText: string) => void;
+  finishToolCall: (result: ToolResultView) => void;
+  // Marks the calls that no result will come for.
+  stopToolCalls: () => void;
   updateLastMessageReasoning: (newText: string) => void;
   clearChat: () => Promise<void>;
   changeInterruptStatus: (id: string, status: boolean) => void;
@@ -143,17 +147,36 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
   const removeErrorMessages = () => updateMessages((messages) => messages.filter((message) => !message.error));
 
   // Continues the agent message at the end of the transcript, or starts one when
-  // the last entry is the user's message, an approval request or a notice.
-  const updateAgentMessage = (update: (message: MessageObject) => MessageObject) =>
-    updateMessages((messages) => {
-      const last = messages.at(-1);
-      return !last || last.sent || last.type === MessageType.INTERRUPT || last.notice
-        ? [...messages, update(getTextMessage("", false))]
-        : [...messages.slice(0, -1), update(last)];
-    });
+  // the last entry is the user's message, a tool call, an approval request or a
+  // notice.
+  const continuesAgentMessage = () => {
+    const last = session.messages.at(-1);
+    return last?.type === MessageType.MESSAGE && !last.sent && !last.notice && !last.error;
+  };
 
-  const updateLastMessage = (newText: string) =>
-    updateAgentMessage((message) => ({ ...message, text: message.text + newText }));
+  const updateAgentMessage = (update: (message: MessageObject) => MessageObject) =>
+    updateMessages((messages) =>
+      continuesAgentMessage()
+        ? [...messages.slice(0, -1), update(messages.at(-1)!)]
+        : [...messages, update(getTextMessage("", false))],
+    );
+
+  const updateLastMessage = (newText: string) => {
+    // The blank lines between the parts of a run start no message.
+    if (newText.trim() || continuesAgentMessage()) {
+      updateAgentMessage((message) => ({ ...message, text: message.text + newText }));
+    }
+  };
+
+  const updateToolCalls = (update: (call: ToolCall) => ToolCall) =>
+    updateMessages((messages) =>
+      messages.map((message) => (message.toolCall ? { ...message, toolCall: update(message.toolCall) } : message)),
+    );
+
+  const finishToolCall = ({ callId, result, outcome }: ToolResultView) =>
+    updateToolCalls((call) => (call.callId === callId ? { ...call, result, outcome } : call));
+
+  const stopToolCalls = () => updateToolCalls((call) => (call.outcome ? call : { ...call, outcome: "stopped" }));
 
   const updateLastMessageReasoning = (newText: string) =>
     updateAgentMessage((message) => ({ ...message, reasoning: (message.reasoning ?? "") + newText }));
@@ -263,6 +286,8 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
         removeMessage,
         removeErrorMessages,
         updateLastMessage,
+        finishToolCall,
+        stopToolCalls,
         updateLastMessageReasoning,
         clearChat,
         changeInterruptStatus,

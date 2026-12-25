@@ -177,6 +177,64 @@ describe("runAgent", () => {
     expect(textOf(loop)).toBe("Looking.\n\ndefault\n");
   });
 
+  it("reports a call when the model makes it, and its result in the run that answers the approval", async () => {
+    const callId = "call-1";
+    const first = await run("cluster-a", PROMPT);
+
+    expect(first.events.filter(({ type }) => type.startsWith("tool-"))).toEqual([
+      {
+        type: "tool-call",
+        call: {
+          callId,
+          toolName: "freelens_patch_resource",
+          summary: "Deployment default/web",
+          input: expect.stringContaining("replicas: 3"),
+        },
+      },
+    ]);
+
+    const approved = await run("cluster-a", answered(first.saved, true));
+    expect(approved.events.filter(({ type }) => type.startsWith("tool-"))).toEqual([
+      {
+        type: "tool-result",
+        result: { callId, outcome: "success", result: 'Patched Deployment "web" in namespace "default".' },
+      },
+    ]);
+
+    const denied = await run("cluster-a", answered(first.saved, false));
+    expect(denied.events.filter(({ type }) => type.startsWith("tool-"))).toEqual([
+      { type: "tool-result", result: { callId, outcome: "denied", result: "" } },
+    ]);
+  });
+
+  it("reports a call that fails", async () => {
+    const agent = buildAgent(
+      scriptedModel((prompt) =>
+        prompt.at(-1)?.role === "tool"
+          ? [...textParts("There is none."), finishPart("stop")]
+          : [
+              toolCallPart("freelens_resources", {
+                apiVersion: "apps/v1",
+                kind: "Deployment",
+                name: "gone",
+                namespace: "default",
+              }),
+              finishPart("tool-calls"),
+            ],
+      ),
+      "cluster-a",
+    );
+
+    const events = await collect(
+      runAgent({ agent, messages: PROMPT, signal: new AbortController().signal, save: vi.fn() }),
+    );
+
+    expect(events).toContainEqual({
+      type: "tool-result",
+      result: { callId: "call-1", outcome: "error", result: expect.stringMatching(/.+/) },
+    });
+  });
+
   it("ends with an explanation when the model calls a tool that does not exist", async () => {
     const agent = buildAgent(
       scriptedModel(() => [toolCallPart("runCommand", { command: "kubectl get pods" }), finishPart("tool-calls")]),

@@ -220,8 +220,13 @@ Kubernetes tools"), and the views use the host's `KubeEvent` only. So
   run is in progress or an approval waits, the field sends nothing, and "Send" is
   "Stop". The cost ring compares the estimated cost of the chat with
   `sessionCostLimit`; it only warns.
-- The approval card, the code viewer, the prompt field with its menus, rings and
-  ready questions, and the messages have the look and the
+- **Tool calls** are messages of the transcript, one line each
+  (`components/tool-line/`), and the text after one starts a new message. A call
+  without an outcome runs or waits on an approval; whatever ends a run without
+  its result calls `stopToolCalls()`, or the line would show as running again
+  during the next run.
+- The approval card, the tool line, the code viewer, the prompt field with its menus,
+  rings and ready questions, and the messages have the look and the
   wording of those of freelens-for-claude-extension. They are copies, so a change
   of one is made in both repositories.
 - A component's stylesheet is a CSS module next to it, `x.module.scss`, imported as `import styles from "./x.module.scss"` and used as `className={styles.someClass}`; there is no `?inline` import and no `<style>` element. The host's own classes and theme markers are matched with `:global(...)`, for example `:global(body.theme-light) .x` and `.x :global(.Select__single-value)`, since every other class name in a module is scoped.
@@ -1221,6 +1226,11 @@ The `input` of a run is `{ kind: "message", text }`, a prompt, or
   anything was counted;
 - `context` — the size of the persisted conversation the next prompt re-sends,
   and the largest single call of the run;
+- `tool-call` — a call of a tool the agent has, when the model makes it, with
+  its input as YAML and a line that tells what it is about;
+- `tool-result` — how the call with this `callId` ended, and the start of its
+  result. For a call that waited on an approval it comes in the run that answers
+  the last approval of the step, which has no `tool-call` for it;
 - `interrupt` — a pending approval (`ApprovalRequest`), with the permission modes
   that approve it unasked; the run ends after it, and the renderer answers with
   a `resume` run of the same conversation;
@@ -1254,11 +1264,12 @@ The tools of the Freelens agent are those of `@freelensapp/agent-tools`, a libra
 that this extension shares with freelens-for-claude-extension: the tools, their
 descriptions for the model, the classification of their calls and the
 descriptors of an approval. A bug of a tool is fixed there. Here,
-`src/main/agents/tools/` has two modules:
+`src/main/agents/tools/` has three modules:
 
 - `kubernetes-tools.ts` wraps the list of `createTools` as tools of the AI SDK,
   and decides which calls the user approves (`requiresApproval`);
-- `approval-request.ts` builds what the chat shows of such a call.
+- `approval-request.ts` builds what the chat shows of such a call;
+- `tool-display.ts` builds the tool line of every call, with its result.
 
 **The cluster.** The tools are built for every run, with
 `getKubeClient(clusterId)` of the request's cluster. Never read the cluster from a
@@ -1308,8 +1319,9 @@ patch has no diff, since only the API server knows its result.
 **Values of Secrets.** `freelens_resources` gives the names of the keys and no
 value. An approval request has a mask in place of each value, in the action and
 in the backup, and tells which are new or changed, as all masks look alike; the
-transcript of the chat keeps the request, so it has no value either. This covers
-the obvious places only: a value can come out of a pod log, `helm get values`
+transcript of the chat keeps the request, so it has no value either. The same goes
+for the tool lines (`tool-display.ts`): the input is masked, and the result of a
+call that `isSensitiveRead` marks is left out. This covers the obvious places only: a value can come out of a pod log, `helm get values`
 or `kubectl exec`, and the model can quote one in its answer. The conversation in
 `AgentStateStore` has to keep what the model read and wrote, values included,
 until the chat is cleared: a pending call runs from it after a restart.

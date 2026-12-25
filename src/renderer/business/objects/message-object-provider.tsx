@@ -1,7 +1,7 @@
 import { MessageType } from "../../../common/objects/message-type";
 import { generateUuid } from "../../../common/utils/uuid";
 
-import type { ApprovalRequest } from "../../../common/bridge/protocol";
+import type { ApprovalRequest, ToolCallView } from "../../../common/bridge/protocol";
 import type { MessageObject, RetryContext } from "../../../common/objects/message-object";
 
 export function getTextMessage(message: string, sent: boolean): MessageObject {
@@ -44,6 +44,16 @@ export function getExplainMessage(message: string): MessageObject {
     type: MessageType.EXPLAIN,
     text: message,
     sent: true,
+  };
+}
+
+export function getToolMessage(toolCall: ToolCallView): MessageObject {
+  return {
+    messageId: generateUuid(),
+    type: MessageType.TOOL,
+    text: "",
+    toolCall,
+    sent: false,
   };
 }
 

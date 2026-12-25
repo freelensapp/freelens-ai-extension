@@ -1,5 +1,7 @@
 import { MessageType } from "./message-type";
 
+import type { ToolCallView, ToolResultView } from "../bridge/protocol";
+
 // Describes how to re-run a query that failed, so an error message can offer a
 // "Retry" button. Kept to plain serializable fields because message objects are
 // persisted to localStorage as JSON.
@@ -11,6 +13,13 @@ export interface RetryContext {
   text: string;
   // The approval a "resume" answers.
   approvalId?: string;
+}
+
+export interface ToolCall extends ToolCallView {
+  result?: string;
+  // Absent while the call runs or waits on an approval. A stopped one never told
+  // how it ended.
+  outcome?: ToolResultView["outcome"] | "stopped";
 }
 
 export interface MessageObject {
@@ -38,6 +47,8 @@ export interface MessageObject {
   automatic?: boolean;
   // Names the approval of an interrupt in the run that answers it.
   approvalId?: string;
+  // The call of a message of the type TOOL.
+  toolCall?: ToolCall;
   // Marks an agent error message that should render a "Retry" button. The
   // `retryContext` carries everything needed to re-run the failed query.
   error?: boolean;

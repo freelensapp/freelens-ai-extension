@@ -1,0 +1,97 @@
+// As the tool card of freelens-for-claude-extension; change both together.
+.tool-line {
+  align-self: stretch;
+  min-width: 0;
+  font-size: 0.85em;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  width: 100%;
+  padding: 0.15em 0;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  color: var(--textColorDimmed);
+  font: inherit;
+  text-align: left;
+}
+
+.tool-icon {
+  flex: none;
+  opacity: 0.75;
+}
+
+.title {
+  flex: none;
+  font-weight: 500;
+}
+
+.summary {
+  overflow: hidden;
+  font-family: var(--font-monospace, monospace);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.7;
+}
+
+.status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-left: auto;
+}
+
+.done {
+  opacity: 0.5;
+}
+
+.ended {
+  opacity: 0.7;
+}
+
+.failed {
+  color: var(--colorError);
+}
+
+.running-dot {
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.3em;
+  border-radius: 50%;
+  background: var(--colorWarning);
+  animation: tool-line-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes tool-line-pulse {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.body {
+  margin-left: 7px;
+  padding: 0.2em 0 0.4em calc(8px + 0.5em);
+  border-left: 2px solid rgba(127, 127, 127, 0.25);
+}
+
+.tool-name {
+  margin-bottom: 0.2em;
+  font-family: var(--font-monospace, monospace);
+  font-size: 0.85em;
+  opacity: 0.6;
+}
+
+.section-label {
+  margin: 0.4em 0 0.2em;
+  font-size: 0.85em;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}

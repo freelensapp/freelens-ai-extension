@@ -113,6 +113,23 @@ export interface ApprovalRequest {
   automaticModes: PermissionMode[];
 }
 
+// A tool call of the agent, as the transcript shows it.
+export interface ToolCallView {
+  callId: string;
+  toolName: string;
+  // What the call is about, in one line: a resource, or a command line.
+  summary: string;
+  // As YAML, with a mask for the values of Secrets.
+  input: string;
+}
+
+export interface ToolResultView {
+  callId: string;
+  // Only the start of a long one, and no value of a Secret that the call read.
+  result: string;
+  outcome: "success" | "error" | "denied";
+}
+
 // Marks an error the renderer acts on, rather than only shows.
 export const BridgeErrorCode = {
   // A `resume` run for a conversation with no pending approval.
@@ -143,6 +160,11 @@ export type AgentRunEvent =
   // The size of the persisted conversation the next prompt re-sends, and the
   // largest single call of the run.
   | { type: "context"; contextTokens: number; peakInputTokens: number }
+  // A tool call the model made; it may still wait on an approval.
+  | { type: "tool-call"; call: ToolCallView }
+  // How a call ended, in the run that made it or in the one that answered its
+  // approval.
+  | { type: "tool-result"; result: ToolResultView }
   // A pending approval; the run ends after it.
   | { type: "interrupt"; value: ApprovalRequest }
   | { type: "error"; error: BridgeError }
