@@ -67,6 +67,8 @@
     "clean:all": "pnpm \"/^clean:(?!all\\$)/\""
   },
   "devDependencies": {
+    "@ai-sdk/anthropic": "^4.0.128",
+    "@ai-sdk/google": "^4.0.149",
     "@ai-sdk/mcp": "^2.0.122",
     "@ai-sdk/openai": "^4.0.144",
     "@ai-sdk/openai-compatible": "^3.0.112",

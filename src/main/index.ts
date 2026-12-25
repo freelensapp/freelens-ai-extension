@@ -1,14 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { Common, Main } from "@freelensapp/extensions";
-import { DEFAULT_OPENAI_BASE_URL } from "../common/provider/ai-models";
+import { AIProviders, providerBaseUrl } from "../common/provider/ai-models";
 import { AgentStateStore, ChatSessionStore, PreferencesStore } from "../common/store";
 import { AgentRuntime } from "./agents/agent-runtime";
 import { BridgeIpc } from "./bridge/ipc";
 import { createBridgeRoutes } from "./bridge/routes";
 import { type BridgeServer, startBridgeServer } from "./bridge/server";
+import { environmentKeyVariables, prepareApiKeys, resolveApiKey } from "./provider/api-keys";
 import { fetchModelPricing } from "./provider/model-pricing-provider";
 import { useModelProvider } from "./provider/model-provider";
-import { environmentOpenAIKey, prepareOpenAIKey, resolveOpenAIKey } from "./provider/openai-key";
 
 export default class LensExtensionAiMain extends Main.LensExtension {
   private readonly credentials = Common.Credentials.forExtension(this);
@@ -31,13 +31,13 @@ export default class LensExtensionAiMain extends Main.LensExtension {
     ChatSessionStore.getInstanceOrCreate<ChatSessionStore>().loadExtension(this);
 
     // The renderer has no environment of its own; it learns from the store
-    // whether OPENAI_API_KEY is set, never the key.
-    preferencesStore.openAIKeyFromEnvironment = Boolean(environmentOpenAIKey());
+    // which providers have a key there, never the key.
+    preferencesStore.environmentKeys = environmentKeyVariables();
 
     // Not awaited: the secret store may ask the user for the access first, and
     // the chat must not wait for that. It logs its own failure, and a request
     // sent meanwhile waits in the host's queue of the credentials.
-    void prepareOpenAIKey(this.credentials, preferencesStore);
+    void prepareApiKeys(this.credentials, preferencesStore);
 
     // A fresh shared secret for this launch, required on every bridge request,
     // so a local process that learns the port cannot drive the agents with the
@@ -55,10 +55,10 @@ export default class LensExtensionAiMain extends Main.LensExtension {
         runtime,
         fetchModelPricing: async () =>
           fetchModelPricing({
-            modelNames: preferencesStore.models.map((model) => model.name),
-            openAIBaseUrl: preferencesStore.openAIBaseUrl || DEFAULT_OPENAI_BASE_URL,
+            models: preferencesStore.models,
+            openAIBaseUrl: providerBaseUrl(preferencesStore, AIProviders.OPEN_AI),
             // The public price list needs no key.
-            apiKey: await resolveOpenAIKey(this.credentials).catch(() => undefined),
+            apiKey: await resolveApiKey(this.credentials, AIProviders.OPEN_AI).catch(() => undefined),
             fetch: Main.Util.fetch,
           }),
       }),

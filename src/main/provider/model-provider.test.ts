@@ -2,10 +2,11 @@ import { Common, Main } from "@freelensapp/extensions";
 import { generateText, isStepCount, tool } from "ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { AIProviders } from "../../common/provider/ai-models";
-import { OPENAI_KEY_CREDENTIAL } from "../../common/provider/openai-key";
+import { AIProviders, PROVIDERS } from "../../common/provider/ai-models";
 import { PreferencesStore } from "../../common/store";
 import { useModelProvider } from "./model-provider";
+
+const OPENAI_KEY_CREDENTIAL = PROVIDERS[AIProviders.OPEN_AI].credential;
 
 const preferences = () => PreferencesStore.getInstanceOrCreate<PreferencesStore>();
 
@@ -82,7 +83,7 @@ describe("useModelProvider().getModel", () => {
   it("throws without a key", async () => {
     await credentials.delete(OPENAI_KEY_CREDENTIAL);
 
-    await expect(getModel()).rejects.toThrow("No API key configured.");
+    await expect(getModel()).rejects.toThrow("No API key of OpenAI configured.");
   });
 
   it("sends the requests of another base URL through the host's fetch, to Chat Completions, with the key", async () => {
@@ -274,5 +275,167 @@ describe("useModelProvider().getModel", () => {
       expect.objectContaining({ type: "function_call_output", call_id: "call_1", output: "integration-tests" }),
     );
     expect(replayed.some((item) => item.type === "item_reference")).toBe(false);
+  });
+});
+
+const version = (execute = async () => "v1.38.0") => ({
+  freelens_cluster_version: tool({ inputSchema: z.object({}), execute }),
+});
+
+describe("the models of Anthropic", () => {
+  const message = (content: Record<string, unknown>[], stopReason = "end_turn") =>
+    json({
+      id: "msg_1",
+      type: "message",
+      role: "assistant",
+      model: "claude-fable-5-2",
+      content,
+      stop_reason: stopReason,
+      usage: { input_tokens: 3, cache_read_input_tokens: 20, cache_creation_input_tokens: 10, output_tokens: 1 },
+    });
+
+  const selectClaude = async (name: string) => {
+    await credentials.set(PROVIDERS[AIProviders.ANTHROPIC].credential, "anthropic-key");
+    preferences().selectModel({ provider: AIProviders.ANTHROPIC, name });
+  };
+
+  it("runs the tool loop with the cache and the thinking, which goes back signed, also when it is empty", async () => {
+    vi.stubEnv("ANTHROPIC_BASE_URL", "http://elsewhere.local");
+    vi.mocked(Main.Util.fetch)
+      .mockImplementationOnce(
+        async () =>
+          message(
+            [
+              { type: "thinking", thinking: "", signature: "signed" },
+              { type: "tool_use", id: "toolu_1", name: "freelens_cluster_version", input: {} },
+            ],
+            "tool_use",
+          ) as never,
+      )
+      .mockImplementationOnce(async () => message([{ type: "text", text: "It is v1.38.0" }]) as never);
+    await selectClaude("claude-fable-5-2");
+    preferences().openAIReasoningEffort = "high";
+
+    const result = await generateText({
+      model: await getModel(),
+      prompt: "Which version?",
+      tools: version(),
+      stopWhen: isStepCount(2),
+    });
+
+    expect(result.text).toBe("It is v1.38.0");
+    expect(result.steps[0]?.usage).toMatchObject({
+      inputTokens: 33,
+      inputTokenDetails: { cacheReadTokens: 20, cacheWriteTokens: 10 },
+    });
+    const [first, second] = requestsSent();
+    expect(first?.url).toBe("https://api.anthropic.com/v1/messages");
+    expect(first?.headers.get("x-api-key")).toBe("anthropic-key");
+    expect(first?.headers.get("anthropic-beta")).toContain("thinking-binding-controls");
+    expect(first?.body).toMatchObject({
+      model: "claude-fable-5-2",
+      cache_control: { type: "ephemeral" },
+      thinking: {
+        type: "adaptive",
+        display: "summarized",
+        block_binding: { prefix_mismatch_behavior: "drop_block" },
+      },
+      output_config: { effort: "high" },
+    });
+    expect(first?.body.temperature).toBeUndefined();
+    expect(second?.body.messages[1].content).toMatchObject([
+      { type: "thinking", thinking: "", signature: "signed" },
+      { type: "tool_use", id: "toolu_1" },
+    ]);
+  });
+
+  it("gives an older model, named with a date, a budget for the reasoning effort only", async () => {
+    vi.mocked(Main.Util.fetch).mockImplementation(async () => message([{ type: "text", text: "ok" }]) as never);
+    await selectClaude("claude-haiku-4-5-20251001");
+
+    await generateText({ model: await getModel(), prompt: "hi" });
+    preferences().openAIReasoningEffort = "low";
+    await generateText({ model: await getModel(), prompt: "hi" });
+
+    const [plain, low] = requestsSent();
+    expect(plain?.body.thinking).toBeUndefined();
+    expect(low?.body.thinking).toMatchObject({ type: "enabled", budget_tokens: expect.any(Number) });
+    expect(low?.body.output_config).toBeUndefined();
+  });
+
+  it("goes on from a conversation with another provider", async () => {
+    vi.mocked(Main.Util.fetch).mockImplementation(async () => message([{ type: "text", text: "ok" }]) as never);
+    await selectClaude("claude-opus-5-6");
+    const call = { toolCallId: "functions.freelens_cluster_version:0", toolName: "freelens_cluster_version" };
+
+    await generateText({
+      model: await getModel(),
+      tools: version(),
+      messages: [
+        { role: "user", content: "Which version?" },
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "reasoning",
+              text: "of OpenAI",
+              providerOptions: { openai: { reasoningEncryptedContent: "encrypted" } },
+            },
+            { type: "tool-call", ...call, input: {} },
+          ],
+        },
+        { role: "tool", content: [{ type: "tool-result", ...call, output: { type: "text", value: "v1.38.0" } }] },
+        { role: "user", content: "And now?" },
+      ],
+    });
+
+    const [, assistant, results] = requestsSent()[0]?.body.messages ?? [];
+    expect(assistant.content).toEqual([
+      { type: "tool_use", id: "functions_freelens_cluster_version_0", name: "freelens_cluster_version", input: {} },
+    ]);
+    expect(results.content[0]).toMatchObject({
+      type: "tool_result",
+      tool_use_id: "functions_freelens_cluster_version_0",
+    });
+  });
+});
+
+describe("the models of Google", () => {
+  it("runs the tool loop with the thoughts, whose signature goes back", async () => {
+    const answer = (parts: Record<string, unknown>[]) =>
+      json({
+        candidates: [{ content: { role: "model", parts }, finishReason: "STOP" }],
+        usageMetadata: { promptTokenCount: 3, candidatesTokenCount: 1, totalTokenCount: 4 },
+      });
+    vi.mocked(Main.Util.fetch)
+      .mockImplementationOnce(
+        async () =>
+          answer([
+            { text: "I need the version", thought: true },
+            { functionCall: { name: "freelens_cluster_version", args: {} }, thoughtSignature: "signed" },
+          ]) as never,
+      )
+      .mockImplementationOnce(async () => answer([{ text: "It is v1.38.0" }]) as never);
+    await credentials.set(PROVIDERS[AIProviders.GOOGLE].credential, "google-key");
+    preferences().selectModel({ provider: AIProviders.GOOGLE, name: "gemini-4-carbon" });
+    // The nearest effort that the model has.
+    preferences().openAIReasoningEffort = "max";
+
+    const result = await generateText({
+      model: await getModel(),
+      prompt: "Which version?",
+      tools: version(),
+      stopWhen: isStepCount(2),
+    });
+
+    expect(result.text).toBe("It is v1.38.0");
+    expect(result.steps[0]?.reasoningText).toBe("I need the version");
+    const [first, second] = requestsSent();
+    expect(first?.url).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-4-carbon:generateContent");
+    expect(first?.headers.get("x-goog-api-key")).toBe("google-key");
+    expect(first?.body.generationConfig).toEqual({
+      thinkingConfig: { includeThoughts: true, thinkingLevel: "high" },
+    });
+    expect(JSON.stringify(second?.body.contents)).toContain('"thoughtSignature":"signed"');
   });
 });

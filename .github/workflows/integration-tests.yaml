@@ -377,9 +377,12 @@ jobs:
       # Events page, and removes the objects again. With the model endpoint of
       # the repository, the variables LLM_API_URL and LLM_API_MODEL and the
       # secret LLM_API_KEY, the session sets it in the preferences and sends
-      # two prompts; without it, as in a pull request from a fork, which gets
-      # no secrets, the prompts are skipped. Only this step needs them: the
-      # tests type them into the preferences, so Freelens dev runs without.
+      # two prompts, and one more to the API of Anthropic, which DeepSeek serves
+      # too: it answers for a name of Claude, which gets the request of that Claude.
+      # With the secret GEMINI_API_KEY one goes to the API of Google. Without them, as
+      # in a pull request from a fork, which gets no secrets, the prompts are skipped.
+      # Only this step needs them: the tests type them into the preferences, so
+      # Freelens dev runs without.
       #
       # The tests are deterministic, so a failure is not retried. A failing view
       # costs one view timeout. junit is the input of the report, see "Test
@@ -393,6 +396,12 @@ jobs:
           LLM_API_URL: ${{ vars.LLM_API_URL }}
           LLM_API_MODEL: ${{ vars.LLM_API_MODEL }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          # On the host of LLM_API_URL, whose key it is.
+          ANTHROPIC_API_URL: ${{ vars.LLM_API_URL }}/anthropic/v1
+          ANTHROPIC_API_MODEL: claude-haiku-5-5
+          ANTHROPIC_API_KEY: ${{ secrets.LLM_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_MODEL: ${{ vars.GEMINI_API_MODEL || 'gemini-3.5-flash-lite' }}
 
       - name: Upload the report of the tests
         if: always()

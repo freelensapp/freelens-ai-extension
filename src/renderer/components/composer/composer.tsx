@@ -2,7 +2,7 @@ import { Renderer } from "@freelensapp/extensions";
 import { observer } from "mobx-react";
 import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import { BUILTIN_PROMPT_SHORTCUTS, parsePromptShortcuts } from "../../../common/chat/prompt-shortcuts";
-import { buildAgentReadinessInput, isAgentConfigured } from "../../../common/provider/chat-readiness";
+import { isAgentConfigured, usableModels } from "../../../common/provider/chat-readiness";
 import { formatCost } from "../../../common/provider/model-pricing";
 import { PreferencesStore } from "../../../common/store";
 import { getTextMessage } from "../../business/objects/message-object-provider";
@@ -43,7 +43,7 @@ export const Composer = observer(() => {
 
   // A waiting approval holds the chat as a run does.
   const busy = chat.isLoading || chat.pendingApproval !== undefined;
-  const agentConfigured = isAgentConfigured(buildAgentReadinessInput(preferences));
+  const agentConfigured = isAgentConfigured(preferences);
 
   const changeText = (value: string, dismissMenu = false) => {
     setText(value);
@@ -198,15 +198,6 @@ export const Composer = observer(() => {
                     onClick={() => setDialog("usage")}
                   />
                 )}
-                <button
-                  type="button"
-                  className={styles.badge}
-                  title={`Model: ${chat.selectedModel}`}
-                  aria-label={`Model: ${chat.selectedModel}`}
-                  onClick={() => setDialog("model")}
-                >
-                  {chat.selectedModel}
-                </button>
               </>
             ) : (
               <Button
@@ -215,6 +206,18 @@ export const Composer = observer(() => {
                 onClick={chat.navigateToPreferences}
                 title="Set an API key and add a model in Freelens AI settings."
               />
+            )}
+            {/* Another model can have the key that the selected one lacks. */}
+            {usableModels(preferences).length > 0 && (
+              <button
+                type="button"
+                className={styles.badge}
+                title={`Model: ${chat.selectedModel}`}
+                aria-label={`Model: ${chat.selectedModel}`}
+                onClick={() => setDialog("model")}
+              >
+                {chat.selectedModel}
+              </button>
             )}
           </div>
           <div className={styles.right}>

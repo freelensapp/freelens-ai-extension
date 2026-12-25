@@ -54,8 +54,8 @@ automate complex tasks and enhance productivity.
 ## Requirements
 
 - Freelens >= 2.2.0
-- An API key of OpenAI, or of an endpoint that implements the OpenAI Chat
-  Completions API (see [How it works](#how-it-works))
+- An API key of OpenAI, Anthropic or Google Gemini, or of an endpoint that
+  implements the OpenAI Chat Completions API (see [How it works](#how-it-works))
 
 ## Install
 
@@ -105,13 +105,9 @@ SDK, the cluster tools, and human-in-the-loop approvals) runs
 inside the extension, in the main process of Freelens, and only the model
 inference is delegated to the provider.
 
-- **Talks the OpenAI Chat Completions and Responses APIs.** The extension is
-  built on the OpenAI providers of the AI SDK and the OpenAI-compatible wire format. Most models
-  are reached through Chat Completions; the GPT-6 models, which take tools only
-  through the Responses API, are reached through Responses (see [Available
-Models](#available-models)). It works with OpenAI
-  directly, and with any endpoint that implements the same API — either natively
-  or through an OpenAI-compatible gateway such as
+- **Talks the APIs of OpenAI, Anthropic and Google Gemini**, each with its own API
+  key, and any endpoint that implements the OpenAI Chat Completions API, either
+  natively or through a gateway such as
   [LiteLLM](https://github.com/BerriAI/litellm) (see [Using other providers
 through an OpenAI-compatible
 gateway](#using-other-providers-through-an-openai-compatible-gateway)).
@@ -120,8 +116,8 @@ gateway](#using-other-providers-through-an-openai-compatible-gateway)).
   subscription or hosted backend; usage cost depends entirely on the model and
   provider you configure.
 - **Requires standard API access.** Because the extension drives the model
-  through the OpenAI-compatible API and its own tool/structured-output protocol,
-  it can only use providers that expose such an API with a standard API key.
+  through one of these APIs, with tools of its own, it can only use providers that
+  expose such an API with a standard API key.
 
 ### What the extension cannot use
 
@@ -136,19 +132,20 @@ These providers are **not compatible** with this extension:
 - The access is tied to a **subscription/native client**, not a standard
   pay-as-you-go API key, and reusing those tokens in a third-party app is
   outside the provider's terms.
-- They expose their own **agent loop, tools, and SDK** rather than the
-  OpenAI-compatible Chat Completions API and tool protocol the extension relies
-  on, so they cannot be plugged in behind the existing provider/proxy.
+- They expose their own **agent loop, tools, and SDK** rather than a model API
+  that the extension can call with its own tools.
 
 If you want to use such a provider, run it through its own dedicated client. To
-use it with Freelens AI you would need an OpenAI-compatible endpoint and a
-standard API key (directly or through a gateway).
+use its models with Freelens AI you need a standard API key, for example one of
+the Claude Console for the models of Anthropic.
 
 ## Available Models
 
 The list of models is fully editable in the extension preferences. You can add
-or remove any model offered by the configured provider; the model name you enter
-is sent directly to the provider API.
+or remove any model of OpenAI, Anthropic or Google Gemini: choose its provider and
+enter its name, such as `claude-opus-5-6` or `gemini-4-carbon`, which is sent to
+the provider as it is. You can switch to another model, also of another provider,
+in the middle of a chat.
 
 The list comes seeded with the flagship models of the OpenAI API, which you can
 change at any time:
@@ -174,21 +171,18 @@ the model's reasoning is carried from one tool call to the next in its
 encrypted form. A gateway in front of these models has to implement
 `/v1/responses` too.
 
-> Currently the **OpenAI** provider is the only one enabled. Google/Gemini
-> support is temporarily disabled and will return after further refactoring.
-
 ### Using other providers through an OpenAI-compatible gateway
 
-Although OpenAI is the only built-in provider, the extension talks to any
-endpoint that implements the OpenAI Chat Completions API (and, for the models
+Besides the built-in providers, the extension talks to any endpoint that
+implements the OpenAI Chat Completions API (and, for the models
 that need it, the Responses API). That means you can put
 a gateway such as [LiteLLM](https://github.com/BerriAI/litellm) in front of the
-extension and reach providers like Anthropic, Google/Gemini, DeepSeek, Qwen, and
-many others through a single OpenAI-compatible API.
+extension and reach providers like DeepSeek, Qwen, and many others through a
+single OpenAI-compatible API.
 
 To do this, set the **Base URL** in the OpenAI section of the preferences to your
 gateway (for example `http://localhost:4000/v1`) and use the model names exposed
-by that gateway. The requests are sent by the main process of Freelens, so the
+by that gateway, with OpenAI as their provider. The requests are sent by the main process of Freelens, so the
 proxy and certificate settings of the Freelens preferences apply to them.
 
 ### DeepSeek and other "thinking" models
@@ -204,11 +198,12 @@ applies automatically based on the model name:
 - **Temperature**: current Claude models refuse a request that sets one, so the
   extension leaves it out for them.
 
-Two preferences in the OpenAI section are yours to set:
+Two preferences are yours to set:
 
-- **Reasoning effort** goes to DeepSeek and Qwen models as well as to those of
-  OpenAI. A gateway gets it as you chose it and may refuse the highest ones.
-- **Disable thinking mode** asks the model to answer without thinking first, which
+- **Reasoning effort** goes to the models of Anthropic and Google, and to the
+  reasoning models of OpenAI, DeepSeek and Qwen. A gateway gets it as you chose it
+  and may refuse the highest ones.
+- **Disable thinking mode**, in the OpenAI section, asks the model to answer without thinking first, which
   is faster on local hardware. It works with DeepSeek and LiteLLM, and with a
   recent Ollama; a few models think anyway.
 
@@ -239,12 +234,20 @@ root certificate to be trusted by Ollama's environment.
 
 ### Connecting a model
 
-Open the preferences page and, in the OpenAI section, save your API key and
-(optionally) set a custom base URL. You can also provide the key through an
-environment variable of the Freelens process instead, which takes precedence
-over the key of the preferences:
+Open the preferences page, turn on the provider, OpenAI, Anthropic or Google Gemini,
+and save your API key of it. Only OpenAI is on at first. Then add the models that you
+want to use to the list, which starts with those of OpenAI only. A provider that you
+turn off keeps its key, and the chat does not offer its models.
 
-- OPENAI_API_KEY = ...
+You can also provide a key through an environment variable of the Freelens process
+instead, which takes precedence over the key of the preferences. The provider has to
+be turned on for it too:
+
+| Provider      | Environment variable                                                 |
+| ------------- | -------------------------------------------------------------------- |
+| OpenAI        | `OPENAI_API_KEY`                                                     |
+| Anthropic     | `ANTHROPIC_API_KEY`                                                  |
+| Google Gemini | `GEMINI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY` or `GOOGLE_API_KEY` |
 
 The key is saved encrypted, with the secret store of your system: the Keychain
 on macOS, DPAPI on Windows, GNOME Keyring, KeePassXC or KWallet on Linux.
@@ -257,15 +260,14 @@ extension starts. On a system without a secret store it is removed, so set
 `OPENAI_API_KEY` there. Backups of the earlier preferences file may still hold
 the key.
 
-A model is only offered in the chat dropdown once its provider has a key set; if
-no model is available, the chat shows a button that takes you to the preferences
-page.
+While the provider of the selected model has no key, the chat shows a button that
+takes you to the preferences page.
 
-The **Base URL** is a single global setting: every configured model is requested
-from that endpoint, so switching between a cloud provider and a local one means
-changing the Base URL. If you alternate between them regularly, put a gateway
-such as [LiteLLM](https://github.com/BerriAI/litellm) in front of the extension
-and keep one fixed URL, with the models routed by name.
+The **Base URL** of a provider is where all of its models are requested from, with
+the version in its path, such as `https://api.anthropic.com/v1`. Change it only for
+a gateway. To alternate between OpenAI and an endpoint of your own, put a gateway
+such as [LiteLLM](https://github.com/BerriAI/litellm) in front of both, with the
+models routed by name, since they share the Base URL of the OpenAI section.
 
 ---
 
@@ -356,6 +358,7 @@ context of the conversation.
 
 **Models and providers**
 
+- **OpenAI, Anthropic and Google Gemini**, each with its own API key.
 - **Editable model list** seeded with OpenAI models, with model-specific
   behavior chosen by name heuristics (see [Available
 Models](#available-models)).
@@ -369,12 +372,12 @@ Models](#available-models)).
 
 **Security**
 
-- The API key is saved encrypted, never in clear text (see [Connecting a
+- The API keys are saved encrypted, never in clear text (see [Connecting a
 model](#connecting-a-model)).
 - The MCP configuration is saved in clear text, tokens in `env` and `headers`
   included.
 - The agents and the model client run in the main process of Freelens, which
-  sends the API key to the model endpoint only. The chat talks to them over a local bridge on
+  sends an API key to the endpoint of its provider only. The chat talks to them over a local bridge on
   `127.0.0.1`, which refuses every request without its per-launch token.
 - Each cluster's chat acts on that cluster only, through Freelens.
 - What the agent reads is sent to the provider of the model. That goes for the
@@ -575,7 +578,20 @@ LLM_API_KEY=sk-...
 LLM_API_MODEL=gpt-5.4-mini
 ```
 
-Without them the prompts are skipped and no API key is left saved.
+Without them the prompts are skipped and no API key of OpenAI is left saved.
+
+One more prompt goes to the API of Anthropic and one to that of Google, each with
+the variables of its own. `ANTHROPIC_API_URL` is only for another endpoint with the
+API of Anthropic, such as the one of DeepSeek. The prompt to Google is skipped when
+it limits the requests of the key or is overloaded.
+
+```sh
+ANTHROPIC_API_URL=https://api.deepseek.com/anthropic/v1
+ANTHROPIC_API_KEY=sk-...
+ANTHROPIC_API_MODEL=claude-haiku-5-5
+GEMINI_API_KEY=...
+GEMINI_API_MODEL=gemini-3.5-flash-lite
+```
 
 Optional variables:
 

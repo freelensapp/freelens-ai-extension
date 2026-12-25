@@ -11,7 +11,7 @@ import { Main } from "@freelensapp/extensions";
 import { compareStructural, reaction } from "mobx";
 import { checkpointNamespace } from "../../common/agent/checkpoint-namespace";
 import { BridgeErrorCode } from "../../common/bridge/protocol";
-import { DEFAULT_OPENAI_BASE_URL } from "../../common/provider/ai-models";
+import { PROVIDERS, providerBaseUrl } from "../../common/provider/ai-models";
 import { AgentStateStore, PreferencesStore } from "../../common/store";
 import { BridgeRequestError } from "../bridge/bridge-error";
 import { McpClients } from "../mcp/mcp-clients";
@@ -131,7 +131,9 @@ export class AgentRuntime {
   }
 
   private describeError(error: unknown) {
-    return new Error(describeAgentError(error, this.preferencesStore.openAIBaseUrl || DEFAULT_OPENAI_BASE_URL));
+    const { selectedProvider } = this.preferencesStore;
+    const baseUrl = PROVIDERS[selectedProvider] ? providerBaseUrl(this.preferencesStore, selectedProvider) : "";
+    return new Error(describeAgentError(error, baseUrl));
   }
 
   private async stopRun(clusterId: string) {

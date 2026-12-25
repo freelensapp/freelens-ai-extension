@@ -1,7 +1,7 @@
 import { Common, Main } from "@freelensapp/extensions";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AIProviders } from "../../common/provider/ai-models";
-import { OPENAI_KEY_CREDENTIAL } from "../../common/provider/openai-key";
+import { finishPart, scriptedModel } from "../../../test/mock-language-model";
+import { AIProviders, PROVIDERS } from "../../common/provider/ai-models";
 import { PreferencesStore } from "../../common/store";
 import { useModelProvider } from "../provider/model-provider";
 import { useAiAnalysisService } from "./ai-analysis-service";
@@ -64,9 +64,9 @@ describe("useAiAnalysisService().analyze", () => {
     vi.mocked(Main.Util.fetch).mockImplementation(
       async () => responsesStream(["The event ", "is a warning."]) as never,
     );
-    preferences().openAIKeySaved = true;
+    preferences().savedKeys = [AIProviders.OPEN_AI];
     const credentials = Common.Credentials.forExtension({} as Common.LensExtension);
-    await credentials.set(OPENAI_KEY_CREDENTIAL, "preferences-key");
+    await credentials.set(PROVIDERS[AIProviders.OPEN_AI].credential, "preferences-key");
     const { analyze } = useAiAnalysisService(useModelProvider(credentials).getModel);
     preferences().models = [{ provider: AIProviders.OPEN_AI, name: "gpt-6.1-sol" }];
     preferences().selectedModel = "gpt-6.1-sol";
@@ -78,5 +78,14 @@ describe("useAiAnalysisService().analyze", () => {
 
     expect(String(vi.mocked(Main.Util.fetch).mock.calls[0]?.[0])).toBe("https://api.openai.com/v1/responses");
     expect(chunks.join("")).toBe("The event is a warning.");
+  });
+
+  it("fails with the reason when the provider declines the request", async () => {
+    preferences().savedKeys = [AIProviders.OPEN_AI];
+    const { analyze } = useAiAnalysisService(async () => scriptedModel(() => [finishPart("content-filter")]));
+
+    await expect(analyze("Back-off restarting", new AbortController().signal).next()).rejects.toThrow(
+      "declined this request",
+    );
   });
 });

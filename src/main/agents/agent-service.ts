@@ -21,6 +21,7 @@
 import { type AgentRunEvent } from "../../common/bridge/protocol";
 import { tokenUsageFromModelUsage } from "../../common/service/token-usage";
 import { approvalPosition, approximateConversationTokens, findPendingApprovals } from "./conversation";
+import { assertNotDeclined } from "./describe-error";
 import {
   buildUnsupportedToolCallMessage,
   containsLeakedToolCallMarkup,
@@ -165,6 +166,7 @@ export async function* runAgent({ agent, messages, signal, save }: AgentRunOptio
           yield { type: "usage", tokenUsage: usage };
         }
         yield { type: "context", contextTokens: approximateInput + requestOverhead, peakInputTokens };
+        assertNotDeclined(part.finishReason);
         break;
       }
       case "error":

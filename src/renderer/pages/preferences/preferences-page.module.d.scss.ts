@@ -5,6 +5,10 @@ declare const classNames: {
   readonly hint: "hint";
   readonly switch: "switch";
   readonly error: "error";
+  readonly provider: "provider";
+  readonly providerHeader: "providerHeader";
+  readonly providerName: "providerName";
+  readonly providerFields: "providerFields";
   readonly apiKeyRow: "apiKeyRow";
   readonly apiKeyInput: "apiKeyInput";
   readonly modelRow: "modelRow";

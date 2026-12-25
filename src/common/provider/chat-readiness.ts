@@ -1,48 +1,37 @@
-// Pure helper deciding whether the agent is configured enough to start a chat.
-// Kept free of any host (`@freelensapp/extensions`) or MobX dependency so it can
-// be unit-tested in isolation and reused by the chat input.
+// Pure helpers deciding which models can be used, and whether the agent is
+// configured enough to start a chat. Kept free of any host
+// (`@freelensapp/extensions`) or MobX dependency so they can be unit-tested in
+// isolation. The chat and AI Explain both ask here, so that they agree on what
+// "configured" means (issue #97).
 
-import { AIProviders, type CustomModel } from "./ai-models";
-import { findProvider } from "./model-list";
+import { type AIProviders, type CustomModel } from "./ai-models";
+import { isSameModel } from "./model-list";
 
-export interface AgentReadinessInput {
+// What the preferences store tells. It never has a key, only which providers have
+// one: main sets both lists, and the preferences page the one of the saved keys.
+export interface ReadinessPreferences {
   models: CustomModel[];
-  selectedModel: string;
-  // Whether an API key is there, saved in the preferences or set in main's
-  // environment.
-  hasOpenAIKey: boolean;
+  selection: CustomModel | undefined;
+  enabledProviders: AIProviders[];
+  savedKeys: AIProviders[];
+  environmentKeys: Partial<Record<AIProviders, string>>;
 }
 
-// Whether the agent has the minimum configuration to chat: at least one model
-// must exist and, for OpenAI-backed models, an API key must be set. When false,
-// the chat UI shows a single "Configure agent" button linking to the extension
-// preferences instead of the model dropdown.
-export const isAgentConfigured = ({ models, selectedModel, hasOpenAIKey }: AgentReadinessInput): boolean => {
-  if (models.length === 0) {
-    return false;
-  }
+/** The models of the providers that are turned on, with an API key or without. */
+export const offeredModels = ({
+  models,
+  enabledProviders,
+}: Pick<ReadinessPreferences, "models" | "enabledProviders">): CustomModel[] =>
+  models.filter(({ provider }) => enabledProviders.includes(provider));
 
-  const provider = findProvider(models, selectedModel) ?? models[0]?.provider;
-  if (provider === AIProviders.OPEN_AI && !hasOpenAIKey) {
-    return false;
-  }
+/** The offered models whose provider has an API key, saved or in main's environment. */
+export const usableModels = (preferences: ReadinessPreferences): CustomModel[] =>
+  offeredModels(preferences).filter(
+    ({ provider }) => preferences.savedKeys.includes(provider) || preferences.environmentKeys[provider] !== undefined,
+  );
 
-  return true;
+/** Whether the selected model can be used. */
+export const isAgentConfigured = (preferences: ReadinessPreferences): boolean => {
+  const { selection } = preferences;
+  return selection !== undefined && usableModels(preferences).some((model) => isSameModel(model, selection));
 };
-
-// Single place building the readiness input from the preferences store, so every
-// feature resolves the key the same way. Invariant: chat and AI Explain must
-// agree on what "configured" means; the drift between the two resolutions caused
-// issue #97, where a key provided only via the environment made the chat work
-// but AI Explain fail. The store never has the key, only whether there is one:
-// main sets both flags, and the preferences page the one of the saved key.
-export const buildAgentReadinessInput = (prefs: {
-  models: CustomModel[];
-  selectedModel: string;
-  openAIKeySaved: boolean;
-  openAIKeyFromEnvironment: boolean;
-}): AgentReadinessInput => ({
-  models: prefs.models,
-  selectedModel: prefs.selectedModel,
-  hasOpenAIKey: prefs.openAIKeySaved || prefs.openAIKeyFromEnvironment,
-});

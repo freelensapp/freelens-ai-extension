@@ -7,6 +7,7 @@ const { createContext, useContext, useEffect, useState } = React;
 import { isPersistedMode, type PermissionMode } from "../../common/agent/permission-mode";
 import { BridgeRoute } from "../../common/bridge/protocol";
 import { MessageType } from "../../common/objects/message-type";
+import { modelKey } from "../../common/provider/model-list";
 import { computeSessionCost, type ModelPricingMap } from "../../common/provider/model-pricing";
 import { resolveMaxInputTokens } from "../../common/service/session-compaction";
 import { emptyTokenUsage, addTokenUsage as sumTokenUsage, type TokenUsage } from "../../common/service/token-usage";
@@ -62,7 +63,6 @@ export interface AppContextType {
   // intra-turn spike shown only in the usage dialog, never used to size the
   // gauge or trigger compaction.
   lastPeakInputTokens: number;
-  setSelectedModel: (selectedModel: string) => void;
   addTokenUsage: (usage: TokenUsage) => void;
   setLastInputTokens: (lastInputTokens: number) => void;
   setLastPeakInputTokens: (lastPeakInputTokens: number) => void;
@@ -108,14 +108,14 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
   const [clusterId] = useState<string>(() => getActiveClusterId());
   const [session] = useState(() => getChatSession(clusterId));
   const { conversationId, messages: chatMessages, tokenUsage } = session;
-  // Model name => pricing, fetched on start and whenever the model list or
+  // `modelKey()` => pricing, fetched on start and whenever the model list or
   // endpoint changes. Used to estimate the per-session cost shown by the UI.
   const [modelPricing, _setModelPricing] = useState<ModelPricingMap>({});
 
   // Fetch model pricing from main on start and whenever the model list, the
   // endpoint, or the bridge changes. Best-effort: failures leave the map empty
   // and the cost is hidden.
-  const modelNamesKey = preferencesStore.models.map((model) => model.name).join(",");
+  const modelsKey = preferencesStore.models.map(modelKey).join(",");
   useEffect(() => {
     if (preferencesStore.aiProxyPort === null) {
       return;
@@ -131,7 +131,7 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
     return () => {
       cancelled = true;
     };
-  }, [modelNamesKey, preferencesStore.openAIBaseUrl, preferencesStore.aiProxyPort]);
+  }, [modelsKey, preferencesStore.openAIBaseUrl, preferencesStore.aiProxyPort]);
 
   const updateMessages = (update: (messages: MessageObject[]) => MessageObject[]) =>
     session.update({ messages: update(session.messages) });
@@ -187,10 +187,13 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
 
   const setLastPeakInputTokens = (peakInputTokens: number) => session.update({ peakInputTokens });
 
+  const { selection } = preferencesStore;
+  const selectedPricing = selection && modelPricing[modelKey(selection)];
+
   // Max input tokens for the selected model, from the pricing data already
   // fetched for the cost estimate. Falls back to a conservative default for
   // models with no known limit.
-  const getMaxInputTokens = (): number => resolveMaxInputTokens(modelPricing[preferencesStore.selectedModel]);
+  const getMaxInputTokens = (): number => resolveMaxInputTokens(selectedPricing);
 
   const compactSession = async (dropOnFailure: boolean, signal: AbortSignal): Promise<void> => {
     const request: CompactRequest = { clusterId, conversationId, dropOnFailure };
@@ -211,10 +214,6 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
     } finally {
       session.clearing = false;
     }
-  };
-
-  const setSelectedModel = (selectedModel: string) => {
-    preferencesStore.selectedModel = selectedModel;
   };
 
   const getAvailableTools = async () => (await getFromBridge<ToolsResponse>(BridgeRoute.tools, { clusterId })).tools;
@@ -239,7 +238,6 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
     session.update({ permissionMode: persisted ? permissionMode : "manual" });
   };
 
-  const selectedPricing = modelPricing[preferencesStore.selectedModel];
   const sessionCost = selectedPricing ? computeSessionCost(tokenUsage, selectedPricing) : undefined;
 
   const changeInterruptStatus = (id: string, status: boolean) =>
@@ -274,7 +272,6 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
         sessionCost,
         lastInputTokens: session.lastInputTokens,
         lastPeakInputTokens: session.peakInputTokens,
-        setSelectedModel,
         addTokenUsage,
         setLastInputTokens,
         setLastPeakInputTokens,

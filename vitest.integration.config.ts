@@ -9,9 +9,9 @@ export default defineConfig(({ mode }) => ({
     name: "integration",
     environment: "node",
     include: ["integration/__tests__/**/*.tests.ts"],
-    // The model endpoint of the prompts, from the environment or a local
+    // The model endpoints of the prompts, from the environment or a local
     // `.env`, which is git-ignored. Without them the prompts are skipped.
-    env: loadEnv(mode, process.cwd(), "LLM_API_"),
+    env: loadEnv(mode, process.cwd(), ["LLM_API_", "ANTHROPIC_API_", "GEMINI_API_"]),
     // One app, one session at a time: the sessions install the extension and
     // change its preferences.
     fileParallelism: false,

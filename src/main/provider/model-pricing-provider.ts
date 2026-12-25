@@ -4,19 +4,15 @@
 // access.
 //
 // Two sources, in order of preference per model:
-//   1. The endpoint's own `/model/info` (LiteLLM proxies expose prices there).
-//      Fetched with the API key and a short timeout so a slow/absent endpoint
+//   1. For the models of the OpenAI provider, the endpoint's own `/model/info`
+//      (LiteLLM proxies expose prices there). Fetched with the API key and a short timeout so a slow/absent endpoint
 //      never blocks the UI.
 //   2. The public LiteLLM `model_prices_and_context_window.json`, fetched
 //      without credentials so the user's API key is never sent to GitHub.
 
-import { DEFAULT_OPENAI_BASE_URL } from "../../common/provider/ai-models";
-import {
-  buildModelPricingMap,
-  type ModelPricingMap,
-  parseModelInfoResponse,
-  parsePriceMap,
-} from "../../common/provider/model-pricing";
+import { AIProviders, type CustomModel, DEFAULT_OPENAI_BASE_URL, PROVIDERS } from "../../common/provider/ai-models";
+import { modelKey } from "../../common/provider/model-list";
+import { type ModelPricingMap, parseModelInfoResponse, parsePriceMap } from "../../common/provider/model-pricing";
 
 import type { Main } from "@freelensapp/extensions";
 
@@ -32,8 +28,9 @@ const PUBLIC_PRICE_LIST_URL =
   "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json";
 
 export interface FetchModelPricingOptions {
-  modelNames: string[];
+  models: CustomModel[];
   openAIBaseUrl: string;
+  // The key of the OpenAI provider.
   apiKey: string | undefined;
   fetch: HostFetch;
 }
@@ -83,24 +80,38 @@ const fetchEndpointPricing = async (
 };
 
 /**
- * Build the pricing map for the configured models.
+ * Build the pricing map for the configured models, by `modelKey()`. A model
+ * without a known price is left out, and has no cost shown.
  */
 export const fetchModelPricing = async ({
-  modelNames,
+  models,
   openAIBaseUrl,
   apiKey,
   fetch,
 }: FetchModelPricingOptions): Promise<ModelPricingMap> => {
-  if (modelNames.length === 0) {
-    return {};
-  }
+  const map: ModelPricingMap = {};
 
-  const primary = await fetchEndpointPricing(fetch, openAIBaseUrl, apiKey);
+  const ofOpenAI = models.filter(({ provider }) => provider === AIProviders.OPEN_AI);
+  if (ofOpenAI.length > 0) {
+    const primary = await fetchEndpointPricing(fetch, openAIBaseUrl, apiKey);
+    for (const model of ofOpenAI) {
+      if (primary[model.name]) {
+        map[modelKey(model)] = primary[model.name];
+      }
+    }
+  }
 
   // Only fetch the (large) public list when a configured model is still
   // unpriced after the endpoint probe.
-  const needsFallback = modelNames.some((name) => !primary[name]);
-  const fallback = needsFallback ? parsePriceMap(await fetchJson(fetch, PUBLIC_PRICE_LIST_URL, {})) : {};
-
-  return buildModelPricingMap(modelNames, primary, fallback);
+  const unpriced = models.filter((model) => !map[modelKey(model)]);
+  if (unpriced.length > 0) {
+    const list = parsePriceMap(await fetchJson(fetch, PUBLIC_PRICE_LIST_URL, {}));
+    for (const model of unpriced) {
+      const pricing = list[`${PROVIDERS[model.provider]?.priceListPrefix ?? ""}${model.name}`] ?? list[model.name];
+      if (pricing) {
+        map[modelKey(model)] = pricing;
+      }
+    }
+  }
+  return map;
 };

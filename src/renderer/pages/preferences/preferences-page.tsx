@@ -2,10 +2,11 @@ import { Renderer } from "@freelensapp/extensions";
 import * as MobxReact from "mobx-react";
 import * as React from "react";
 import { basePromptToStore, DEFAULT_BASE_PROMPT } from "../../../common/agent/base-prompt";
-import { AIProviders, DEFAULT_MODELS, PROVIDER_LABELS, REASONING_EFFORTS } from "../../../common/provider/ai-models";
+import { AIProviders, DEFAULT_MODELS, PROVIDERS, REASONING_EFFORTS } from "../../../common/provider/ai-models";
+import { isAgentConfigured, usableModels } from "../../../common/provider/chat-readiness";
 import { addModel, removeModelAt, resolveSelectedModel } from "../../../common/provider/model-list";
 import { TextEditor } from "../../components/text-editor/text-editor";
-import { ApiKeyField } from "./api-key-field";
+import { ApiKeyField, type ApiKeyFieldProps } from "./api-key-field";
 import styles from "./preferences-page.module.scss";
 
 const { observer } = MobxReact;
@@ -92,15 +93,50 @@ const REASONING_EFFORT_OPTIONS: SelectOption<string>[] = [
   ...REASONING_EFFORTS.map((effort) => ({ value: effort, label: REASONING_EFFORT_LABELS[effort] })),
 ];
 
-const PROVIDER_OPTIONS: SelectOption<AIProviders>[] = Object.values(AIProviders).map((provider) => ({
-  value: provider,
-  label: PROVIDER_LABELS[provider],
-}));
+interface ProviderSectionProps extends ApiKeyFieldProps {
+  hint?: string;
+  onChange: (enabled: boolean) => void;
+  children?: React.ReactNode;
+}
+
+/** A provider with its switch; its API key, base URL and `children` show while it is turned on. */
+const ProviderSection = observer(({ extension, provider, hint, onChange, children }: ProviderSectionProps) => {
+  const preferencesStore = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
+  const { label, baseUrlPreference, defaultBaseUrl } = PROVIDERS[provider];
+  const enabled = preferencesStore.enabledProviders.includes(provider);
+
+  return (
+    <div className={styles.provider}>
+      <div className={styles.providerHeader}>
+        <span className={styles.providerName}>{label}</span>
+        <Switch aria-label={`Use ${label}`} checked={enabled} onChange={onChange} />
+      </div>
+      {hint && <div className={styles.hint}>{hint}</div>}
+      {enabled && (
+        <div className={styles.providerFields}>
+          <ApiKeyField extension={extension} provider={provider} />
+          <div className={styles.label}>Base URL</div>
+          <Input
+            aria-label={`${label} base URL`}
+            placeholder={defaultBaseUrl}
+            value={preferencesStore[baseUrlPreference]}
+            onChange={(value: string) => (preferencesStore[baseUrlPreference] = value)}
+          />
+          {children}
+        </div>
+      )}
+    </div>
+  );
+});
 
 export const PreferencesPage = observer(({ extension }: { extension: Renderer.LensExtension }) => {
   const preferencesStore: PreferencesStore = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
 
-  const [newModelProvider, setNewModelProvider] = useState<AIProviders>(AIProviders.OPEN_AI);
+  const { enabledProviders } = preferencesStore;
+  const [pickedProvider, setPickedProvider] = useState<AIProviders>();
+  // Undefined while every provider is turned off.
+  const newModelProvider =
+    pickedProvider && enabledProviders.includes(pickedProvider) ? pickedProvider : enabledProviders[0];
   const [newModelName, setNewModelName] = useState<string>("");
 
   const customAgentRulesField = useStoreValueOnBlur(
@@ -129,58 +165,81 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
     },
   );
 
+  const enableProvider = (provider: AIProviders, enabled: boolean) => {
+    preferencesStore.setProviderEnabled(provider, enabled);
+    if (enabled) {
+      // Its models are what the user adds next.
+      setPickedProvider(provider);
+    }
+  };
+
   const handleAddModel = () => {
+    if (!newModelProvider) {
+      return;
+    }
     // `addModel` trims the name and ignores empty/duplicate entries.
     preferencesStore.models = addModel(preferencesStore.models, newModelProvider, newModelName);
     setNewModelName("");
+    // The default model is one of OpenAI, of no use to those who have the key of
+    // another provider only.
+    const usable = usableModels(preferencesStore);
+    if (!isAgentConfigured(preferencesStore) && usable.length > 0) {
+      preferencesStore.selectModel(usable.at(-1));
+    }
+  };
+
+  // If the selected model is gone, fall back to a valid one, or to none when the
+  // list is empty.
+  const validateSelection = () => {
+    const { models, selectedProvider: provider, selectedModel: name } = preferencesStore;
+    preferencesStore.selectModel(resolveSelectedModel(models, { provider, name }));
   };
 
   const removeModel = (index: number) => {
     preferencesStore.models = removeModelAt(preferencesStore.models, index);
-    // Re-validate the selection: if the removed entry was selected, fall back
-    // to a valid model (or "" when the list is now empty).
-    preferencesStore.selectedModel = resolveSelectedModel(preferencesStore.models, preferencesStore.selectedModel);
+    validateSelection();
   };
 
   const resetModels = () => {
     preferencesStore.models = [...DEFAULT_MODELS];
-    preferencesStore.selectedModel = resolveSelectedModel(preferencesStore.models, preferencesStore.selectedModel);
+    validateSelection();
   };
 
   return (
     <>
-      <div className={styles.sectionTitle}>OpenAI</div>
-      <ApiKeyField extension={extension} />
-      <div className={styles.label}>Base URL</div>
-      <Input
-        placeholder="https://api.openai.com/v1"
-        value={preferencesStore.openAIBaseUrl}
-        onChange={(value: string) => (preferencesStore.openAIBaseUrl = value)}
-      />
-      <div className={styles.label}>Reasoning effort</div>
-      <div className={styles.hint}>
-        Applied only to the reasoning models of OpenAI (o-series, gpt-5.x, gpt-6.x), DeepSeek and Qwen. The OpenAI API
-        gets the nearest effort that the model has; another endpoint gets your choice as it is and may refuse it.
+      <div className={styles.sectionTitle}>Providers</div>
+      <div className={styles.sectionHint}>
+        Turn on each provider whose models you use, and set its API key. The chat does not offer the models of a
+        provider that is turned off; its key stays saved.
       </div>
-      <Select
-        options={REASONING_EFFORT_OPTIONS}
-        value={preferencesStore.openAIReasoningEffort}
-        onChange={(option: SelectOption<string> | null) =>
-          (preferencesStore.openAIReasoningEffort = option?.value ?? "")
-        }
-        themeName="lens"
+      <ProviderSection
+        extension={extension}
+        provider={AIProviders.OPEN_AI}
+        hint="OpenAI itself, or any endpoint with an OpenAI-compatible API, such as LiteLLM or Ollama."
+        onChange={(enabled) => enableProvider(AIProviders.OPEN_AI, enabled)}
+      >
+        <div className={styles.label}>Disable thinking mode</div>
+        <div className={styles.hint}>
+          Asks DeepSeek, Qwen and other models behind your own base URL, such as those of Ollama or LiteLLM, to answer
+          without thinking first. It takes precedence over the reasoning effort, and does not apply to the models of
+          OpenAI.
+        </div>
+        <Switch
+          className={styles.switch}
+          label="Disable thinking mode"
+          checked={preferencesStore.disableThinking}
+          onChange={(checked: boolean) => (preferencesStore.disableThinking = checked)}
+        />
+      </ProviderSection>
+      <ProviderSection
+        extension={extension}
+        provider={AIProviders.ANTHROPIC}
+        onChange={(enabled) => enableProvider(AIProviders.ANTHROPIC, enabled)}
       />
-      <div className={styles.label}>Disable thinking mode</div>
-      <div className={styles.hint}>
-        Asks DeepSeek, Qwen and other models behind your own base URL, such as those of Ollama or LiteLLM, to answer
-        without thinking first. It takes precedence over the reasoning effort, and does not apply to the models of
-        OpenAI.
-      </div>
-      <Switch
-        className={styles.switch}
-        label="Disable thinking mode"
-        checked={preferencesStore.disableThinking}
-        onChange={(checked: boolean) => (preferencesStore.disableThinking = checked)}
+      <ProviderSection
+        extension={extension}
+        provider={AIProviders.GOOGLE}
+        onChange={(enabled) => enableProvider(AIProviders.GOOGLE, enabled)}
       />
 
       <HorizontalLine />
@@ -191,35 +250,54 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
       </div>
       {preferencesStore.models.map((model, index) => (
         <div key={`${model.provider}/${model.name}`} className={styles.modelRow}>
-          <span className={styles.modelProvider}>{PROVIDER_LABELS[model.provider] ?? model.provider}</span>
+          <span className={styles.modelProvider}>
+            {PROVIDERS[model.provider]?.label ?? model.provider}
+            {!enabledProviders.includes(model.provider) && " (off)"}
+          </span>
           <span className={styles.modelName}>{model.name}</span>
           <Icon material="delete" small interactive tooltip="Remove model" onClick={() => removeModel(index)} />
         </div>
       ))}
-      <div className={styles.addModelRow}>
-        <div className={styles.addModelProvider}>
-          <Select
-            options={PROVIDER_OPTIONS}
-            value={newModelProvider}
-            onChange={(option: SelectOption<AIProviders> | null) =>
-              setNewModelProvider(option?.value ?? AIProviders.OPEN_AI)
-            }
-            themeName="lens"
-          />
+      {newModelProvider ? (
+        <div className={styles.addModelRow}>
+          <div className={styles.addModelProvider}>
+            <Select
+              options={enabledProviders.map((provider) => ({ value: provider, label: PROVIDERS[provider].label }))}
+              value={newModelProvider}
+              onChange={(option: SelectOption<AIProviders> | null) => setPickedProvider(option?.value)}
+              themeName="lens"
+            />
+          </div>
+          <div className={styles.addModelName}>
+            <Input
+              placeholder={`Model name, e.g. ${PROVIDERS[newModelProvider].exampleModel}`}
+              value={newModelName}
+              onChange={(value: string) => setNewModelName(value)}
+              onSubmit={handleAddModel}
+            />
+          </div>
+          <Button primary label="Add" onClick={handleAddModel} />
         </div>
-        <div className={styles.addModelName}>
-          <Input
-            placeholder="Model name, e.g. gpt-6.1-sol"
-            value={newModelName}
-            onChange={(value: string) => setNewModelName(value)}
-            onSubmit={handleAddModel}
-          />
-        </div>
-        <Button primary label="Add" onClick={handleAddModel} />
-      </div>
+      ) : (
+        <div className={styles.hint}>Turn on a provider to add its models.</div>
+      )}
       <div className={styles.resetModels}>
         <Button plain label="Reset to defaults" onClick={resetModels} />
       </div>
+      <div className={styles.label}>Reasoning effort</div>
+      <div className={styles.hint}>
+        Applied to the models of Anthropic and Google, and to the reasoning models of OpenAI (o-series, gpt-5.x,
+        gpt-6.x), DeepSeek and Qwen. A provider gets the nearest effort that the model has; an OpenAI-compatible
+        endpoint of your own gets your choice as it is and may refuse it.
+      </div>
+      <Select
+        options={REASONING_EFFORT_OPTIONS}
+        value={preferencesStore.openAIReasoningEffort}
+        onChange={(option: SelectOption<string> | null) =>
+          (preferencesStore.openAIReasoningEffort = option?.value ?? "")
+        }
+        themeName="lens"
+      />
 
       <HorizontalLine />
 

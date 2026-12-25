@@ -9,6 +9,7 @@ import {
   type HistoryMessageLike,
   toSummarizableMessages,
 } from "../../common/service/session-compaction";
+import { assertNotDeclined } from "./describe-error";
 
 export interface SessionCompactionService {
   // Summarize the given model-side history into a single compact summary string.
@@ -23,11 +24,13 @@ export const useSessionCompactionService = (getModel: () => Promise<LanguageMode
       return "";
     }
 
-    const { text } = await generateText({
+    const { text, finishReason } = await generateText({
       model: await getModel(),
       prompt: buildSummaryPrompt(summarizable),
       abortSignal: signal,
     });
+    // An empty summary would replace the conversation with nothing.
+    assertNotDeclined(finishReason);
     return text.trim();
   };
 

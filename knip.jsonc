@@ -65,6 +65,8 @@
     // --production --strict pass reports as unlisted. `@ai-sdk/provider` is
     // imported for its types only (the language model specification of the
     // DSML middleware), and `ai` brings its runtime
+    "@ai-sdk/anthropic",
+    "@ai-sdk/google",
     "@ai-sdk/mcp",
     "@ai-sdk/openai",
     "@ai-sdk/openai-compatible",
