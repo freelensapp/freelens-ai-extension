@@ -166,10 +166,9 @@ Model-specific behavior (for example, sending a reasoning effort instead of a
 temperature) is decided by heuristics on the model name, so adding a new model
 needs no code changes.
 
-The GPT-6 models (and GPT-5.6, the GPT-5.x Pro models and the Codex models)
-call tools only through the OpenAI **Responses API**, so the extension sends
-their requests to `/responses` instead of `/chat/completions`. As with Chat
-Completions, the conversation is kept by the extension and sent with every
+The OpenAI API gets every request through its **Responses API** (`/responses`),
+and so does a gateway for the models that call tools only there: GPT-6, GPT-5.6,
+the GPT-5.x Pro models and the Codex models. As with Chat Completions, the conversation is kept by the extension and sent with every
 request: the requests set `store: false`, so OpenAI keeps no copy of them, and
 the model's reasoning is carried from one tool call to the next in its
 encrypted form. A gateway in front of these models has to implement
@@ -202,13 +201,16 @@ applies automatically based on the model name:
   parser leak this markup into the assistant text instead of returning
   structured tool calls. For these models the extension uses a client that
   recovers the tool calls from the markup so tools still run.
-- **Forced tool choice**: DeepSeek and Qwen reasoning models reject a _forced_
-  `tool_choice` while thinking mode is on; the extension requests
-  `tool_choice: "auto"` for them instead.
-- **Disable thinking mode**: some providers (for example DeepSeek via LiteLLM)
-  expose a thinking mode that conflicts with the forced tool selection used for
-  structured output. If you hit a `Thinking mode does not support this
-  tool_choice` error, enable **Disable thinking mode** in the OpenAI preferences.
+- **Temperature**: current Claude models refuse a request that sets one, so the
+  extension leaves it out for them.
+
+Two preferences in the OpenAI section are yours to set:
+
+- **Reasoning effort** goes to DeepSeek and Qwen models as well as to those of
+  OpenAI. A gateway gets it as you chose it and may refuse the highest ones.
+- **Disable thinking mode** asks the model to answer without thinking first, which
+  is faster on local hardware. It works with DeepSeek and LiteLLM, and with a
+  recent Ollama; a few models think anyway.
 
 ### Ollama
 

@@ -12,6 +12,10 @@ export interface CustomModel {
   name: string;
 }
 
+// The reasoning efforts the preferences offer, values of the `reasoning` setting
+// of the AI SDK, which each of its providers translates for its models.
+export const REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+
 export const DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
 
 // Initial, editable list of models: the flagship models of the OpenAI API.

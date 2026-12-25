@@ -19,7 +19,7 @@ export const useModelProvider = (credentials: KeyCredentials) => {
 
   /**
    * The selected model as a `LanguageModel` of the AI SDK, with its default
-   * call settings (temperature, provider options) applied by a middleware, so
+   * call settings (temperature, reasoning, provider options) applied by a middleware, so
    * every caller (the agents, Explain, compaction) sends the same request.
    */
   const getModel = async (): Promise<LanguageModel> => {
@@ -42,14 +42,13 @@ export const useModelProvider = (credentials: KeyCredentials) => {
         }
 
         const baseURL = preferencesStore.openAIBaseUrl || DEFAULT_OPENAI_BASE_URL;
-        const { api, temperature, providerOptions } = buildOpenAIModelOptions({
+        const { api, temperature, reasoning, providerOptions } = buildOpenAIModelOptions({
           modelName,
           baseUrl: baseURL,
           reasoningEffort: preferencesStore.openAIReasoningEffort,
           disableThinking: preferencesStore.disableThinking,
         });
 
-        const openAI = () => createOpenAI({ baseURL, apiKey, fetch: hostFetch });
         const model =
           api === "compatible"
             ? createOpenAICompatible({
@@ -61,12 +60,10 @@ export const useModelProvider = (credentials: KeyCredentials) => {
                 // when it is asked for.
                 includeUsage: true,
               }).chatModel(modelName)
-            : api === "responses"
-              ? openAI().responses(modelName)
-              : openAI().chat(modelName);
+            : createOpenAI({ baseURL, apiKey, fetch: hostFetch }).responses(modelName);
 
         const middleware: LanguageModelMiddleware[] = [
-          defaultSettingsMiddleware({ settings: { temperature, providerOptions } }),
+          defaultSettingsMiddleware({ settings: { temperature, reasoning, providerOptions } }),
         ];
         // DeepSeek models leak their native "DSML" tool-call markup into the
         // assistant text when the endpoint has no server-side tool-call parser.
