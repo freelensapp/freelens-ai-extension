@@ -1016,7 +1016,7 @@ export async function waitForExtensionPreferences({ window }: AppSession) {
 }
 
 /**
- * Selects the model in the composer, unless it is selected already.
+ * Selects the model of the OpenAI provider in the composer, unless it is selected already.
  */
 export async function selectModel(frame: Frame, model: string) {
   const badge = frame.getByRole("button", { name: /^Model: / });
@@ -1032,7 +1032,9 @@ export async function selectModel(frame: Frame, model: string) {
   await badge.click();
   await frame
     .getByRole("dialog", { name: "Switch model", exact: true })
-    .getByRole("option", { name: model, exact: true })
+    .getByRole("option")
+    .filter({ has: frame.getByText(model, { exact: true }) })
+    .filter({ has: frame.getByText("OpenAI", { exact: true }) })
     .click(viewTimeout);
   await selected.waitFor(viewTimeout);
 }
