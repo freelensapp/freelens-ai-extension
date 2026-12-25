@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AIProviders, type CustomModel } from "./ai-models";
-import { addModel, hasModel, normalizeModelName, removeModelAt, resolveSelectedModel } from "./model-list";
+import { addModel, hasModel, normalizeModelName, removeModel } from "./model-list";
 
 const models = (): CustomModel[] => [
   { provider: AIProviders.OPEN_AI, name: "gpt-5.5" },
@@ -48,39 +48,12 @@ describe("addModel", () => {
   });
 });
 
-describe("removeModelAt", () => {
-  it("removes the entry at the given index without mutating the input", () => {
-    const input = models();
-    const result = removeModelAt(input, 0);
-    expect(result).toEqual([{ provider: AIProviders.OPEN_AI, name: "gpt-5.4" }]);
-    expect(input).toHaveLength(2);
-  });
-});
+describe("removeModel", () => {
+  it("removes the model of that provider only, without mutating the input", () => {
+    const same = { provider: AIProviders.ANTHROPIC, name: "gpt-5.5" };
+    const input = [...models(), same];
 
-describe("resolveSelectedModel", () => {
-  const { OPEN_AI, ANTHROPIC } = AIProviders;
-
-  it("keeps a selection that still exists", () => {
-    expect(resolveSelectedModel(models(), { provider: OPEN_AI, name: "gpt-5.4" })?.name).toBe("gpt-5.4");
-  });
-
-  it("tells the same name under two providers apart", () => {
-    const both = [
-      { provider: OPEN_AI, name: "claude-opus-5-6" },
-      { provider: ANTHROPIC, name: "claude-opus-5-6" },
-    ];
-    expect(resolveSelectedModel(both, { provider: ANTHROPIC, name: "claude-opus-5-6" })).toBe(both[1]);
-  });
-
-  it("finds the selection of an earlier version by its name", () => {
-    expect(resolveSelectedModel(models(), { name: "gpt-5.4" })).toEqual({ provider: OPEN_AI, name: "gpt-5.4" });
-  });
-
-  it("falls back to the first model when the selection is missing", () => {
-    expect(resolveSelectedModel(models(), { provider: OPEN_AI, name: "removed-model" })?.name).toBe("gpt-5.5");
-  });
-
-  it("finds none in an empty list", () => {
-    expect(resolveSelectedModel([], { provider: OPEN_AI, name: "gpt-5.5" })).toBeUndefined();
+    expect(removeModel(input, { ...same })).toEqual(models());
+    expect(input).toHaveLength(3);
   });
 });

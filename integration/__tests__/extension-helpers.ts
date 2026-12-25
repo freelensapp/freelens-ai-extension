@@ -50,10 +50,10 @@ const sanitizedExtensionId = extensionName.replace("@", "").replace("/", "--");
 // (`MAIN_PAGE_ID`), after the sanitized package name.
 const chatPageUrl = `/extension/${sanitizedExtensionId}/ai-extension-main-page`;
 
-// The title and the label of the first input of the extension's
+// The title and the label of the first switch of the extension's
 // `appPreferences` entry.
 const preferencesTitle = "Freelens AI Settings";
-const preferencesInputLabel = "OpenAI API key";
+const preferencesSwitchLabel = "Use OpenAI";
 
 // The placeholders of the base URLs of the providers, which are their defaults.
 const baseUrlPlaceholders = {
@@ -575,7 +575,8 @@ export async function installExtension({ window }: AppSession, { reinstall = fal
 
 /**
  * Opens the extension's tab in the "Extensions" tab group of the preferences,
- * and waits for the title and the input label of the extension's block. The
+ * and waits for the title and the switch of OpenAI of the extension's block,
+ * which is there whichever provider is turned on, unlike the fields of one. The
  * entry sets no `showInPreferencesTab`, so it is on the page of that tab
  * (`registrator-for-preference-items.injectable.tsx` in Freelens). It does not
  * change the preference.
@@ -588,7 +589,10 @@ export async function openExtensionPreferences({ window }: AppSession) {
   );
 
   await page.getByText(preferencesTitle, { exact: true }).waitFor(viewTimeout);
-  await page.getByRole("group", { name: preferencesInputLabel, exact: true }).waitFor(viewTimeout);
+  // The checkbox itself is hidden behind the look of the switch.
+  await page
+    .getByRole("switch", { name: preferencesSwitchLabel, exact: true })
+    .waitFor({ state: "attached", ...viewTimeout });
 }
 
 /**
@@ -878,7 +882,8 @@ export const geminiEndpoint: ModelEndpoint | undefined =
 
 /**
  * Turns a provider on or off with its switch in the extension's preferences,
- * which have to be open. Its fields show only while it is on.
+ * which have to be open. Turning it on turns off the others, and its fields and
+ * models show only while it is on.
  */
 export async function setProviderEnabled(
   { window }: AppSession,
@@ -893,25 +898,18 @@ export async function setProviderEnabled(
 
 /**
  * Adds the model to the list of the extension's preferences, which have to be
- * open, unless it is there. The provider has to be turned on.
+ * open, unless it is there. It becomes one of the provider that is turned on.
  */
-export async function addModel({ window }: AppSession, { provider, model }: ModelEndpoint) {
+export async function addModel({ window }: AppSession, { model }: ModelEndpoint) {
   // The list of models is a row per model, before the picker of a new one. The
   // stylesheet of the preferences names its classes in camel case.
-  const modelRow = window
-    .locator('[class*="_modelRow_"]')
-    .filter({ has: window.getByText(model, { exact: true }) })
-    .filter({ has: window.getByText(provider, { exact: true }) });
+  const modelRow = window.locator('[class*="_modelRow_"]').filter({ has: window.getByText(model, { exact: true }) });
 
   if (await modelRow.count()) {
     return;
   }
 
-  const newModel = window.locator('[class*="_addModelRow_"]');
-
-  await newModel.locator(".Select__control").first().click();
-  await window.locator(".Select__option").getByText(provider, { exact: true }).click();
-  await newModel.getByRole("combobox", { name: "Model to add", exact: true }).fill(model);
+  await window.getByRole("combobox", { name: "Model to add", exact: true }).fill(model);
 
   // The provider lists the model, or else the picker offers to add the typed name.
   const listed = window.locator(".Select__option").getByText(model, { exact: true });
@@ -1096,10 +1094,10 @@ export async function waitForExtensionPreferences({ window }: AppSession) {
 }
 
 /**
- * Selects the model of the endpoint in the composer, unless one of its name is
- * selected already.
+ * Selects the model of the endpoint, whose provider is turned on, in the
+ * composer, unless it is selected already.
  */
-export async function selectModel(frame: Frame, { provider, model }: Pick<ModelEndpoint, "provider" | "model">) {
+export async function selectModel(frame: Frame, { model }: Pick<ModelEndpoint, "model">) {
   const badge = frame.getByRole("button", { name: /^Model: / });
   const selected = frame.getByRole("button", { name: `Model: ${model}`, exact: true });
 
@@ -1115,7 +1113,6 @@ export async function selectModel(frame: Frame, { provider, model }: Pick<ModelE
     .getByRole("dialog", { name: "Switch model", exact: true })
     .getByRole("option")
     .filter({ has: frame.getByText(model, { exact: true }) })
-    .filter({ has: frame.getByText(provider, { exact: true }) })
     .click(viewTimeout);
   await selected.waitFor(viewTimeout);
 }

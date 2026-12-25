@@ -146,8 +146,9 @@ choose its provider, then the model from the list that the provider offers to yo
 key; type a part of the name to filter it. With a gateway such as LiteLLM, or with
 Ollama, the list has the models that it serves. A model that is not in the list can
 be added too: type its full name, such as `claude-opus-5-6` or `gemini-4-carbon`,
-which is sent to the provider as it is. You can switch to another model, also of another provider,
-in the middle of a chat.
+which is sent to the provider as it is. You can switch to another model in the
+middle of a chat, also to one of another provider, once you have turned that
+provider on in the preferences.
 
 No model is there at first. A list saved by an earlier version is kept as it is.
 
@@ -227,9 +228,10 @@ root certificate to be trusted by Ollama's environment.
 ### Connecting a model
 
 Open the preferences page, turn on the provider, OpenAI, Anthropic or Google Gemini,
-and save your API key of it. Only OpenAI is on at first. Then add the models that
-you want to use from the list of the provider. A provider that you
-turn off keeps its key, and the chat does not offer its models.
+and save your API key of it. Then add the models that you want to use from the list
+of the provider. One provider is used at a time, OpenAI at first: turning one on
+turns off the others, which keep their key, their base URL and their models for the
+next time.
 
 You can also provide a key through an environment variable of the Freelens process
 instead, which takes precedence over the key of the preferences. The provider has to

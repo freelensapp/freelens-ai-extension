@@ -115,7 +115,7 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
   // Fetch model pricing from main on start and whenever the model list, the
   // endpoint, or the bridge changes. Best-effort: failures leave the map empty
   // and the cost is hidden.
-  const modelsKey = preferencesStore.models.map(modelKey).join(",");
+  const modelsKey = preferencesStore.offeredModels.map(modelKey).join(",");
   useEffect(() => {
     if (preferencesStore.aiProxyPort === null) {
       return;
@@ -257,7 +257,7 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
     <AppContext.Provider
       value={{
         clusterId,
-        selectedModel: preferencesStore.selectedModel,
+        selectedModel: selection?.name ?? "",
         mcpEnabled: preferencesStore.mcpEnabled,
         mcpConfiguration: preferencesStore.mcpConfiguration,
         permissionMode: getPermissionMode(),
