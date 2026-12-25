@@ -7,6 +7,7 @@ import { BridgeIpc } from "./bridge/ipc";
 import { createBridgeRoutes } from "./bridge/routes";
 import { type BridgeServer, startBridgeServer } from "./bridge/server";
 import { environmentKeyVariables, prepareApiKeys, resolveApiKey } from "./provider/api-keys";
+import { ModelDiscoveryIpc } from "./provider/model-discovery";
 import { fetchModelPricing } from "./provider/model-pricing-provider";
 import { useModelProvider } from "./provider/model-provider";
 
@@ -38,6 +39,8 @@ export default class LensExtensionAiMain extends Main.LensExtension {
     // the chat must not wait for that. It logs its own failure, and a request
     // sent meanwhile waits in the host's queue of the credentials.
     void prepareApiKeys(this.credentials, preferencesStore);
+
+    ModelDiscoveryIpc.createInstance(this).serve(this.credentials, preferencesStore);
 
     // A fresh shared secret for this launch, required on every bridge request,
     // so a local process that learns the port cannot drive the agents with the

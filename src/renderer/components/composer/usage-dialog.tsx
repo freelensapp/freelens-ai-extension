@@ -28,7 +28,7 @@ export const UsageDialog = observer(({ onClose }: { onClose: () => void }) => {
     <Dialog title="Usage" onClose={onClose}>
       <div className={styles.group}>
         <div className={styles.groupLabel}>Context</div>
-        <Row name="Model" value={selectedModel} />
+        <Row name="Model" value={selectedModel || "none"} />
         <Row
           name="Conversation"
           value={`${format(lastInputTokens)} / ${format(maxTokens)} tokens (${percentage(lastInputTokens, maxTokens)}%)`}

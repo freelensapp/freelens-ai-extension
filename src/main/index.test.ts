@@ -6,6 +6,7 @@ import { PreferencesStore } from "../common/store";
 import { BridgeIpc } from "./bridge/ipc";
 import LensExtensionAiMain from "./index";
 import { McpClients } from "./mcp/mcp-clients";
+import { ModelDiscoveryIpc } from "./provider/model-discovery";
 
 import type { BridgeConnection } from "../common/bridge/connection";
 
@@ -38,6 +39,7 @@ const activate = async () => {
   extensions.push(extension);
   // The host drops the IPC instance of the extension when it is deactivated.
   BridgeIpc.resetInstance();
+  ModelDiscoveryIpc.resetInstance();
   await extension.onActivate();
   return extension;
 };

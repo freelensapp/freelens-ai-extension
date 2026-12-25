@@ -53,6 +53,8 @@ beforeEach(() => {
   PreferencesStore.resetInstance();
   vi.stubEnv("OPENAI_API_KEY", "");
   vi.mocked(Main.Util.fetch).mockReset();
+  preferences().models = [{ provider: AIProviders.OPEN_AI, name: "gpt-6.1-sol" }];
+  preferences().selectModel(preferences().models[0]);
 });
 
 afterEach(() => {
@@ -68,8 +70,6 @@ describe("useAiAnalysisService().analyze", () => {
     const credentials = Common.Credentials.forExtension({} as Common.LensExtension);
     await credentials.set(PROVIDERS[AIProviders.OPEN_AI].credential, "preferences-key");
     const { analyze } = useAiAnalysisService(useModelProvider(credentials).getModel);
-    preferences().models = [{ provider: AIProviders.OPEN_AI, name: "gpt-6.1-sol" }];
-    preferences().selectedModel = "gpt-6.1-sol";
 
     const chunks: string[] = [];
     for await (const chunk of analyze("Back-off restarting", new AbortController().signal)) {

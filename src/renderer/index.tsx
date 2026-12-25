@@ -6,6 +6,7 @@
 import { Renderer } from "@freelensapp/extensions";
 import { ChatSessionStore, PreferencesStore } from "../common/store";
 import { BridgeIpc } from "./business/bridge/bridge-ipc";
+import { ModelDiscoveryIpc } from "./business/provider/model-discovery-ipc";
 import { FreeLensAiIcon } from "./components/freelens-ai-icon";
 import { MenuEntry } from "./components/menu-entry";
 import { MAIN_PAGE_ID } from "./navigation/pages";
@@ -17,6 +18,7 @@ export default class FreeLensAIRenderer extends Renderer.LensExtension {
     // The bridge's port, written by main, is read from here too; the token comes
     // over IPC.
     BridgeIpc.createInstance(this);
+    ModelDiscoveryIpc.createInstance(this);
     PreferencesStore.getInstanceOrCreate<PreferencesStore>().loadExtension(this);
     // The agents' checkpointer state (AgentStateStore) is main's alone: the
     // agents run there.

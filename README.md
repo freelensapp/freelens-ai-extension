@@ -141,23 +141,15 @@ the Claude Console for the models of Anthropic.
 
 ## Available Models
 
-The list of models is fully editable in the extension preferences. You can add
-or remove any model of OpenAI, Anthropic or Google Gemini: choose its provider and
-enter its name, such as `claude-opus-5-6` or `gemini-4-carbon`, which is sent to
-the provider as it is. You can switch to another model, also of another provider,
+The chat offers the models that you add in the extension preferences. To add a model,
+choose its provider, then the model from the list that the provider offers to your
+key; type a part of the name to filter it. With a gateway such as LiteLLM, or with
+Ollama, the list has the models that it serves. A model that is not in the list can
+be added too: type its full name, such as `claude-opus-5-6` or `gemini-4-carbon`,
+which is sent to the provider as it is. You can switch to another model, also of another provider,
 in the middle of a chat.
 
-The list comes seeded with the flagship models of the OpenAI API, which you can
-change at any time:
-
-- _**gpt-6.1-sol**_, selected at first: near GPT-6 Astra at a fifth of its cost
-- _**gpt-6-astra**_, the most capable, for complex reasoning and coding
-- _**gpt-6.1-terra**_, fast and efficient
-- _**gpt-6-luna**_, the cheapest, for high-volume tasks
-
-A list saved by an earlier version is kept as it is; **Reset to defaults** in
-the preferences replaces it with the list above. Older models, such as
-_**gpt-5.5**_, can be added back by name.
+No model is there at first. A list saved by an earlier version is kept as it is.
 
 Model-specific behavior (for example, sending a reasoning effort instead of a
 temperature) is decided by heuristics on the model name, so adding a new model
@@ -235,8 +227,8 @@ root certificate to be trusted by Ollama's environment.
 ### Connecting a model
 
 Open the preferences page, turn on the provider, OpenAI, Anthropic or Google Gemini,
-and save your API key of it. Only OpenAI is on at first. Then add the models that you
-want to use to the list, which starts with those of OpenAI only. A provider that you
+and save your API key of it. Only OpenAI is on at first. Then add the models that
+you want to use from the list of the provider. A provider that you
 turn off keeps its key, and the chat does not offer its models.
 
 You can also provide a key through an environment variable of the Freelens process
@@ -359,7 +351,7 @@ context of the conversation.
 **Models and providers**
 
 - **OpenAI, Anthropic and Google Gemini**, each with its own API key.
-- **Editable model list** seeded with OpenAI models, with model-specific
+- **Models from the list of the provider**, or by name, with model-specific
   behavior chosen by name heuristics (see [Available
 Models](#available-models)).
 - **OpenAI-compatible gateways** for reaching other providers, with built-in

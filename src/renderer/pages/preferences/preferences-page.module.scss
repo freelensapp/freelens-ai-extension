@@ -82,19 +82,24 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 8px;
+  margin: 8px 0 12px;
 }
 
 .addModelProvider {
   min-width: 120px;
 }
 
-.addModelName {
-  flex: 1;
+// The menu of the host is as wide as its longest line and wraps nothing. Without a width
+// of its own, the text takes that of the field and wraps.
+.pickerMessage {
+  width: 0;
+  min-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
-.resetModels {
-  margin-top: 8px;
+.addModelName {
+  flex: 1;
 }
 
 .mcpEnabledLabel {

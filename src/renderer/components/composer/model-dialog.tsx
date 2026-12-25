@@ -17,11 +17,12 @@ export const ModelDialog = observer(({ onClose }: { onClose: () => void }) => {
   const { navigateToPreferences } = useApplicationStatusStore();
   const preferences = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
   const { selection } = preferences;
+  const models = offeredModels(preferences);
 
   return (
     <Dialog title="Switch model" onClose={onClose}>
       <div role="listbox" aria-label="Models">
-        {offeredModels(preferences).map((model) => {
+        {models.map((model) => {
           const selected = selection !== undefined && isSameModel(model, selection);
           return (
             <button
@@ -42,6 +43,7 @@ export const ModelDialog = observer(({ onClose }: { onClose: () => void }) => {
           );
         })}
       </div>
+      {models.length === 0 && <div className={styles.hint}>There is no model yet.</div>}
       <button type="button" className={styles.link} onClick={navigateToPreferences}>
         Add or remove models in the preferences...
       </button>

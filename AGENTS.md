@@ -128,6 +128,7 @@ src/
   renderer/business/bridge/      # Client of the bridge (the global fetch)
   renderer/business/service/     # Chat service: runs, approvals and their events; the chat session of the frame
   renderer/business/cluster/     # Id of the active cluster of the frame
+  renderer/business/provider/    # Asks main for the models of a provider
   renderer/components/, pages/   # Views: chat, messages, approvals, preferences
   renderer/context/              # Application context of a cluster frame
   renderer/navigation/           # Id of the chat page
@@ -1060,10 +1061,10 @@ store; there is no hardcoded model enum. What `PreferencesStore` needs lives in
 - `ai-models.ts` — the `AIProviders` enum, the table `PROVIDERS` (the label, the
   credential and the environment variables of the key, the preference of the base
   URL and its default), which every part that depends on the provider reads, the
-  `CustomModel` type (`{ provider, name }`), the seed list `DEFAULT_MODELS`
-  (the flagship models of the OpenAI API: `gpt-6.1-sol`, the initial
-  selection, `gpt-6-astra`, `gpt-6.1-terra`, `gpt-6-luna`), and
-  `DEFAULT_OPENAI_BASE_URL`.
+  `CustomModel` type (`{ provider, name }`), and `DEFAULT_OPENAI_BASE_URL`. No model
+  is named there, not even as an example of the preferences: it would be out of date
+  soon. The list is empty until the user adds a model, and stays empty when the last
+  one is removed.
 - `model-list.ts` — pure helpers for the editable list (trim, dedupe, remove,
   `resolveSelectedModel` selection fallback). A model is its provider and its
   name, as a gateway can have the name of a model of Anthropic: compare with
@@ -1126,6 +1127,15 @@ endpoint. The rest is in `src/main/provider/`:
   others and what is missing from the public LiteLLM price list, without a key, where
   the names of Google have the prefix `gemini/`; served to the renderer
   by the `/model/pricing` route of the bridge.
+- `model-discovery.ts` — the names of the models that a provider lists for the key,
+  for the picker of the preferences (`model-picker.tsx`), which asks each time it is
+  opened. The preferences are in the root frame, which gets no token of the bridge,
+  so this goes over IPC, and only names and the text of an error go back. A failure is
+  an answer with an `error`, never a rejection: Electron logs a rejected handler as an
+  error of the app. The lists have more than chat models, and only Google marks some of
+  the others, so `isChatModel` of `model-capabilities.ts` leaves them out by name. A
+  name typed into the picker is always taken, so a wrong guess there, or an endpoint
+  without a list, does not keep a model from being used.
 - `agent-rules*.ts` — the instructions of the Freelens agent, read from the
   preferences for every run; `prompt-template-provider.ts` — the prompt of
   Explain.

@@ -896,7 +896,7 @@ export async function setProviderEnabled(
  * open, unless it is there. The provider has to be turned on.
  */
 export async function addModel({ window }: AppSession, { provider, model }: ModelEndpoint) {
-  // The list of models is a row per model, before the input of a new one. The
+  // The list of models is a row per model, before the picker of a new one. The
   // stylesheet of the preferences names its classes in camel case.
   const modelRow = window
     .locator('[class*="_modelRow_"]')
@@ -909,10 +909,15 @@ export async function addModel({ window }: AppSession, { provider, model }: Mode
 
   const newModel = window.locator('[class*="_addModelRow_"]');
 
-  await newModel.locator(".Select__control").click();
+  await newModel.locator(".Select__control").first().click();
   await window.locator(".Select__option").getByText(provider, { exact: true }).click();
-  await newModel.getByPlaceholder(/^Model name, e\.g\. /).fill(model);
-  await newModel.getByRole("button", { name: "Add", exact: true }).click();
+  await newModel.getByRole("combobox", { name: "Model to add", exact: true }).fill(model);
+
+  // The provider lists the model, or else the picker offers to add the typed name.
+  const listed = window.locator(".Select__option").getByText(model, { exact: true });
+  const typed = window.locator(".Select__option").getByText(`Add "${model}"`, { exact: true });
+
+  await listed.or(typed).click();
   await modelRow.waitFor(viewTimeout);
 }
 
