@@ -4,6 +4,9 @@
 // - `text` and `reasoning`: the answer and the model's reasoning, as they are
 //   generated. A blank line separates two text blocks of a run, such as the
 //   text before a tool call and the answer after it.
+// - `tool-call` and `tool-result`: every call of a tool, as the transcript shows
+//   it. The result of a call that waited on an approval comes in the run that
+//   answers it.
 // - `usage`: the token usage of every model call, as a delta for the session
 //   counter, emitted when the call ends, so the counter moves during a turn.
 // - `context`: the size of the conversation the next request re-sends: its
@@ -23,6 +26,7 @@ import {
   containsLeakedToolCallMarkup,
   LEAKED_TOOL_CALL_MESSAGE,
 } from "./leaked-tool-calls";
+import { describeCall, describeFailure, describeResult } from "./tools/tool-display";
 
 import type { ModelMessage, TextStreamPart, ToolSet } from "ai";
 
@@ -130,6 +134,22 @@ export async function* runAgent({ agent, messages, signal, save }: AgentRunOptio
         if (!agent.toolNames.has(part.toolName)) {
           throw new Error(buildUnsupportedToolCallMessage([part.toolName]));
         }
+        yield { type: "tool-result", result: { callId: part.toolCallId, ...describeFailure(part.error) } };
+        break;
+      case "tool-call":
+        if (agent.toolNames.has(part.toolName)) {
+          const { toolCallId: callId, toolName, input } = part;
+          yield { type: "tool-call", call: { callId, toolName, ...describeCall(toolName, input) } };
+        }
+        break;
+      case "tool-result":
+        if (!part.preliminary) {
+          const { toolCallId: callId, toolName, input, output } = part;
+          yield { type: "tool-result", result: { callId, ...describeResult(toolName, input, output) } };
+        }
+        break;
+      case "tool-output-denied":
+        yield { type: "tool-result", result: { callId: part.toolCallId, result: "", outcome: "denied" } };
         break;
       case "finish-step": {
         // Tool-call markup the provider did not parse, which the DSML

@@ -121,7 +121,79 @@ afterEach(() => {
   ChatSessionStore.resetInstance();
 });
 
+const CALL = { callId: "call-1", toolName: "kubectl_get", summary: "Pod", input: "resourceType: pods" };
+
+// The accessible names of the marks at the end of the tool lines.
+const callStates = () => screen.getAllByRole("img").map((mark) => mark.getAttribute("aria-label"));
+
 describe("useChatService", () => {
+  it("shows a call as a line that waits, and then its result, with the text around it", async () => {
+    runs = [
+      [
+        { type: "text", text: "Let me look." },
+        { type: "tool-call", call: CALL },
+        { type: "text", text: "\n" },
+        { type: "interrupt", value: APPROVAL },
+      ],
+      [
+        { type: "tool-result", result: { callId: "call-1", outcome: "success", result: "web-1" } },
+        { type: "text", text: "\n\n" },
+        { type: "text", text: "One pod" },
+        { type: "text", text: " runs." },
+      ],
+    ];
+    renderChat();
+
+    click("Ask for a tool");
+    await waitFor(() => expect(status()).toBe("waiting"));
+    expect(callStates()).toEqual(["Running"]);
+
+    click("Approve");
+    await screen.findByText("One pod runs.");
+    expect(callStates()).toEqual(["Done"]);
+    expect(getChatSession("default").messages.map(({ type, text }) => [type, text])).toEqual([
+      ["message", "list the pods"],
+      ["message", "Let me look."],
+      ["tool", ""],
+      ["interrupt", ""],
+      ["message", "One pod runs."],
+    ]);
+  });
+
+  it("shows a call as stopped when the run is stopped, fails, or a new prompt comes instead of an answer", async () => {
+    const waiting: AgentRunEvent[] = [
+      { type: "tool-call", call: CALL },
+      { type: "interrupt", value: APPROVAL },
+    ];
+    runs = [
+      waiting,
+      waiting,
+      [{ type: "text", text: "Hi there" }],
+      [
+        { type: "tool-call", call: CALL },
+        { type: "error", error: { message: "The connection broke" } },
+      ],
+    ];
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    renderChat();
+
+    click("Ask for a tool");
+    await waitFor(() => expect(status()).toBe("waiting"));
+    click("Stop");
+    expect(callStates()).toEqual(["Stopped"]);
+
+    click("Ask for a tool");
+    await waitFor(() => expect(status()).toBe("waiting"));
+    expect(callStates()).toEqual(["Stopped", "Running"]);
+    click("Say hello");
+    await screen.findByText(/Hi there/);
+    expect(callStates()).toEqual(["Stopped", "Stopped"]);
+
+    click("Ask for a tool");
+    await screen.findByText(/The connection broke/);
+    expect(callStates()).toEqual(["Stopped", "Stopped", "Stopped"]);
+  });
+
   it("sends a message as a new prompt while an approval waits, and shows it as denied", async () => {
     runs = [[{ type: "interrupt", value: APPROVAL }], [{ type: "text", text: "Hi there" }]];
     renderChat();

@@ -328,6 +328,9 @@ context of the conversation.
   host and survive application restarts; an unsent prompt draft is kept across
   view switches.
 - **Per-cluster context**: each cluster keeps its own separate conversation.
+- **Tool calls**: each one is a line in the chat with what it is about and how it
+  ended. Click it to see its input and result; a long result is cut, and the
+  values of Secrets are not shown.
 - **Stop**: ends an answer at any time. The agent remembers what it had already
   done and written.
 - **Commands**: the "/" button, or a "/" typed into the prompt, lists the actions

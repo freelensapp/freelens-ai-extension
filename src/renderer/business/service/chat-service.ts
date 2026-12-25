@@ -17,6 +17,7 @@ import {
   getExplainMessage,
   getInterruptMessage,
   getNoticeMessage,
+  getToolMessage,
 } from "../objects/message-object-provider";
 
 import type { MessageObject, RetryContext } from "../../../common/objects/message-object";
@@ -48,12 +49,14 @@ const useChatService = () => {
     void applicationStatusStore.performRun(work);
   };
 
-  // A new prompt denies in main an approval that still waits.
+  // A new prompt denies in main an approval that still waits, and no result comes
+  // for a call that has none by then.
   const denyPendingApproval = () => {
     const { pendingApproval } = applicationStatusStore;
     if (pendingApproval) {
       applicationStatusStore.changeInterruptStatus(pendingApproval.messageId, false);
     }
+    applicationStatusStore.stopToolCalls();
   };
 
   const sendMessageToAgent = (message: MessageObject) => {
@@ -204,6 +207,12 @@ const useChatService = () => {
           case "reasoning":
             applicationStatusStore.updateLastMessageReasoning(event.reasoning);
             break;
+          case "tool-call":
+            _sendMessage(getToolMessage(event.call));
+            break;
+          case "tool-result":
+            applicationStatusStore.finishToolCall(event.result);
+            break;
           // Token usage deltas are summed into the per-session counter (and the
           // cost derived from it) shown next to the model list. Emitted live per
           // completed LLM call, so the counter and cost move during a turn; a
@@ -253,6 +262,7 @@ const useChatService = () => {
       }
       if (cancelled) {
         log.info("Freelens Agent stopped: the extension stopped");
+        applicationStatusStore.stopToolCalls();
         _sendMessage(getNoticeMessage(CANCELLED_NOTICE));
       } else if (autoApprovedId) {
         await answerApproval("yes", autoApprovedId, signal);
@@ -262,7 +272,7 @@ const useChatService = () => {
         return;
       }
       log.error("Error while running Freelens Agent: ", error);
-
+      applicationStatusStore.stopToolCalls();
       _sendMessage(
         getErrorMessage(`Error while running Freelens Agent: ${getReadableErrorMessage(error)}`, retryContext),
       );
