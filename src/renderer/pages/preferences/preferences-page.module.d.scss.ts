@@ -17,6 +17,7 @@ declare const classNames: {
   readonly mcpEnabledLabel: "mcpEnabledLabel";
   readonly mcpConfigurationLabel: "mcpConfigurationLabel";
   readonly textarea: "textarea";
+  readonly promptShortcuts: "promptShortcuts";
   readonly agentRules: "agentRules";
   readonly mcpConfiguration: "mcpConfiguration";
 };

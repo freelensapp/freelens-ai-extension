@@ -188,7 +188,10 @@ function MonacoEditor({ value }: { value: string }) {
 }
 
 function Icon({ tooltip, onClick }: { tooltip?: string; onClick?: () => void }) {
-  return React.createElement("button", { type: "button", "aria-label": tooltip, onClick });
+  // Only an interactive icon is a button, which another button cannot contain.
+  return onClick
+    ? React.createElement("button", { type: "button", "aria-label": tooltip, onClick })
+    : React.createElement("i", { "aria-label": tooltip });
 }
 
 interface InputProps {
@@ -197,14 +200,18 @@ interface InputProps {
   value?: string;
   onChange?: (value: string) => void;
   onSubmit?: (value: string) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
 }
 
 // The host's Input calls `onChange` and `onSubmit` with the value.
-function Input({ type, placeholder, value, onChange, onSubmit }: InputProps) {
+function Input({ type, placeholder, value, onChange, onSubmit, onFocus, onBlur }: InputProps) {
   return React.createElement("input", {
     type,
     placeholder,
     value,
+    onFocus,
+    onBlur,
     onChange: (event: React.ChangeEvent<HTMLInputElement>) => onChange?.(event.target.value),
     onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
       if (event.key === "Enter") onSubmit?.(event.currentTarget.value);
@@ -245,6 +252,10 @@ function Switch({ onChange, ...props }: { checked?: boolean; onChange?: (checked
   });
 }
 
+function NamespaceSelectFilter({ id }: { id: string }) {
+  return React.createElement("div", { "data-testid": id });
+}
+
 function HorizontalLine() {
   return React.createElement("hr");
 }
@@ -274,6 +285,7 @@ export const Renderer = {
     Icon,
     Input,
     MonacoEditor,
+    NamespaceSelectFilter,
     Select,
     Switch,
     createTerminalTab: vi.fn(),

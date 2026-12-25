@@ -46,8 +46,9 @@ export interface AgentRunOptions {
   // reaches the model call and the tools.
   signal: AbortSignal;
   // Stores the conversation: at the start of every model call that follows
-  // finished tools, so that a run that fails or is aborted later keeps what they
-  // did, and once the run ended, with the response messages.
+  // finished tools, so that a run that fails later keeps what they did, once the
+  // run ended, with the response messages, and when it is aborted, with the
+  // answer as far as it got, so that the model knows what was asked and said.
   save(messages: ModelMessage[]): void;
 }
 
@@ -81,11 +82,19 @@ export async function* runAgent({ agent, messages, signal, save }: AgentRunOptio
   let hasText = false;
   let separateNextText = false;
   let stepText = "";
+  // The messages of the current model call, once there is one.
+  let sentMessages: ModelMessage[] | undefined;
+  const saveAborted = () => {
+    if (sentMessages) {
+      save([...sentMessages, ...(stepText ? [{ role: "assistant" as const, content: stepText }] : [])]);
+    }
+  };
 
   const result = await agent.stream({
     messages,
     signal,
     onStepStart: (stepMessages) => {
+      sentMessages = [...stepMessages];
       approximateInput = approximateConversationTokens(stepMessages);
       if (stepMessages.length > messages.length) {
         save([...stepMessages]);
@@ -139,8 +148,12 @@ export async function* runAgent({ agent, messages, signal, save }: AgentRunOptio
         break;
       }
       case "error":
+        if (signal.aborted) {
+          saveAborted();
+        }
         throw errorOf(part.error);
       case "abort":
+        saveAborted();
         throw signal.aborted ? errorOf(signal.reason) : new Error("The run was aborted.");
     }
   }

@@ -13,17 +13,21 @@ import {
 export interface SessionCompactionService {
   // Summarize the given model-side history into a single compact summary string.
   // Returns an empty string when there is nothing to summarize.
-  summarize(messages: HistoryMessageLike[]): Promise<string>;
+  summarize(messages: HistoryMessageLike[], signal: AbortSignal): Promise<string>;
 }
 
 export const useSessionCompactionService = (getModel: () => Promise<LanguageModel>): SessionCompactionService => {
-  const summarize = async (messages: HistoryMessageLike[]): Promise<string> => {
+  const summarize = async (messages: HistoryMessageLike[], signal: AbortSignal): Promise<string> => {
     const summarizable = toSummarizableMessages(messages);
     if (summarizable.every((message) => message.content.trim().length === 0)) {
       return "";
     }
 
-    const { text } = await generateText({ model: await getModel(), prompt: buildSummaryPrompt(summarizable) });
+    const { text } = await generateText({
+      model: await getModel(),
+      prompt: buildSummaryPrompt(summarizable),
+      abortSignal: signal,
+    });
     return text.trim();
   };
 

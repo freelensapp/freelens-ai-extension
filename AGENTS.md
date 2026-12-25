@@ -126,7 +126,7 @@ src/
   main/utils/                    # Logger of main
   renderer/index.tsx             # Extension entry point (renderer process, ESM): pages, menus, preferences
   renderer/business/bridge/      # Client of the bridge (the global fetch)
-  renderer/business/service/     # Chat service: runs, approvals and their events, as the views use them
+  renderer/business/service/     # Chat service: runs, approvals and their events; the chat session of the frame
   renderer/business/cluster/     # Id of the active cluster of the frame
   renderer/components/, pages/   # Views: chat, messages, approvals, preferences
   renderer/context/              # Application context of a cluster frame
@@ -135,6 +135,7 @@ src/
   common/bridge/                 # Bridge protocol (routes, bodies, events) and the SSE codec
   common/store/                  # ExtensionStores shared by both processes
   common/provider/, service/     # Pure model, pricing, token and compaction helpers
+  common/chat/                   # The ready questions of the prompt field
   common/agent/, objects/        # Namespaces of the stored conversations; the chat message objects
   common/utils/                  # Logger factory, redaction, ids
 test/                            # Test stub of @freelensapp/extensions and test support
@@ -210,7 +211,17 @@ Kubernetes tools"), and the views use the host's `KubeEvent` only. So
   without a language for inline code. The renderers are defined at module
   level: a renderer created in the render is a new component type each time,
   and React would remount every code block, editor included, on each update.
-- The approval card, the code viewer and the mode selector have the look and the
+- **The chat session.** `ChatSession` (`renderer/business/service/chat-session.ts`)
+  has the transcript, the counters and the run in progress of the frame's cluster.
+  It outlives the chat page: a run goes on while the user is on another page, and
+  the page finds the answer, and Stop, when it opens again. The store gets a copy.
+- **The prompt field** (`components/composer/`). An action of the chat is an entry of
+  its `commands`, which are in the "/" menu and are slash commands too. While a
+  run is in progress or an approval waits, the field sends nothing, and "Send" is
+  "Stop". The cost ring compares the estimated cost of the chat with
+  `sessionCostLimit`; it only warns.
+- The approval card, the code viewer, the prompt field with its menus, rings and
+  ready questions, and the messages have the look and the
   wording of those of freelens-for-claude-extension. They are copies, so a change
   of one is made in both repositories.
 - A component's stylesheet is a CSS module next to it, `x.module.scss`, imported as `import styles from "./x.module.scss"` and used as `className={styles.someClass}`; there is no `?inline` import and no `<style>` element. The host's own classes and theme markers are matched with `:global(...)`, for example `:global(body.theme-light) .x` and `.x :global(.Select__single-value)`, since every other class name in a module is scoped.
@@ -241,6 +252,10 @@ mechanism; this is the list to check a change against.
   with. An `observer` that reads the items while it renders follows them; a
   memo needs a key such as the ids and `resourceVersion`s of the objects. It
   shows only on a cluster whose objects change while the view is open.
+- **The chat reads its session, not the store.** Main sends every state of a store
+  back to the frame that wrote it. A transcript read from `ChatSessionStore` would go
+  back to an older state while an answer streams, and lose the text since then
+  ("Renderer Components").
 - **An effect creates what its cleanup aborts or releases.** Freelens dev
   renders in `React.StrictMode`, which runs an effect, cleans it up and runs
   it again on the same instance. An `AbortController` kept in a `useRef` is
@@ -355,7 +370,7 @@ Freelens extension API (`docs/extensions/api.md`):
 
 `build/vite-plugin-host-modules.mjs` replaces a bare import of one of these
 with a module that reads the global, in the extension's code and in every
-library it bundles (`lucide-react` and `react-markdown` import `react` too). Its named exports are the members of the copy installed as a
+library it bundles (`react-markdown` imports `react` too). Its named exports are the members of the copy installed as a
 devDependency, which is pinned to the host's version, so an import of a name
 the host's version lacks fails the build. The plugin also fails the build on an
 import of a host module that the process does not publish (`react` in main),
@@ -757,7 +772,7 @@ either process:
 - `chat.tests.ts` opens the kind cluster with the test objects of
   `integration/fixtures/`: the namespace `integration-tests` and a Warning
   event in it about its `default` ServiceAccount, so no image is pulled. The
-  chat page, opened by its route, renders its composer, and "Show Tools" lists
+  chat page, opened by its route, renders its composer, and `/tools` lists
   the agent's tools, which come from main over the bridge and need no model.
   With no API key saved in the preferences, the composer shows "Configure
   agent", which opens the extension's preferences in the root frame from the
@@ -875,12 +890,10 @@ Extensions page lists it as loaded from this checkout: the page shows the
 installed extensions as cards, and the source in the collapsed details of a card
 names the directory. The chat's elements are found by the class names that CSS
 modules give them in the bundle: kebab case for the chat
-(`_messages-container_`, `_message-bubble_`, `_error-message_`,
-`_chat-loading-spinner_`), camel case for the preferences (`_modelRow_`), as
-their stylesheets name them. An answer of
-the agent is a `div` without a class in the transcript, and an error message
-fails the prompt with its text. The "Show Tools" button holds an emoji, which
-is its accessible name, so it is found by its title. `integration/tsconfig.json`
+(`_transcript-content_`, `_user-bubble_`, `_answer_`, `_error-item_`), camel case
+for the preferences (`_modelRow_`), as their stylesheets name them. An error
+fails the prompt with its text. A run is over when the button of the prompt field
+is "Send" again rather than "Stop". `integration/tsconfig.json`
 compiles the directory with Node and the DOM, because the callbacks of
 `page.evaluate` run in the page, and with the types of
 `@freelensapp/extensions`, which declare `globalThis.FreelensExtensionApi` for
@@ -1140,7 +1153,10 @@ together, once the last one is answered.
 
 The conversation is stored at three points: when an approval is answered,
 before the approved calls run; at the start of every model call that follows
-finished tools; and when the run ends. A run that fails or is aborted after a
+finished tools; and when the run ends. A run that is stopped stores the prompt and
+the answer as far as it got, so that the next prompt can refer to them; a new
+prompt and a clear stop the run of the cluster and wait for that
+(`AgentRuntime#stopRun`), or it would write over them. A run that fails or is aborted after a
 write therefore keeps the result of the write in the model's memory, and a
 "Retry" goes on from it rather than running the write again. A prompt whose
 first model call fails is not stored, since its "Retry" sends it again.
@@ -1185,14 +1201,13 @@ a wrong method `405`, and a failure before a stream starts `500` with
 | --------------------- | --------------------------------------------------- | -------------------------------------------- |
 | `POST /agent/run`     | `{ clusterId, conversationId, input, namespaces? }` | SSE of run events                            |
 | `POST /agent/explain` | `{ clusterId, text }`                               | SSE of `text` events                         |
-| `POST /agent/compact` | `{ clusterId, conversationId }`                     | `{ summary, contextTokens }`                 |
+| `POST /agent/compact` | `{ clusterId, conversationId, dropOnFailure }`      | `{ contextTokens }`                          |
 | `POST /agent/clear`   | `{ clusterId, conversationId }`                     | `{}`                                         |
 | `GET /agent/tools`    | `?clusterId=`                                       | `{ tools: [{ name, description }] }`         |
 | `GET /model/pricing`  |                                                     | the pricing of the models of the preferences |
 
-The `input` of a run is `{ kind: "message", text, summary? }`, a prompt, where
-`summary` seeds a just compacted session, or `{ kind: "resume", answer, approvalId }`,
-the answer to the approval that the `approvalId` of its `interrupt` names. A stream is `text/event-stream`, one
+The `input` of a run is `{ kind: "message", text }`, a prompt, or
+`{ kind: "resume", answer, approvalId }`, the answer to the approval that the `approvalId` of its `interrupt` names. A stream is `text/event-stream`, one
 `data: <json>` line per event:
 
 - `text` and `reasoning` — the answer and the model's reasoning, as generated,
@@ -1223,11 +1238,9 @@ not seen. The run then asks about the next approval, or goes on from the
 results of the calls. A `resume` with nothing to answer, after a clear above
 all, ends with the `error`
 "There is no pending approval to answer." and the code `no-pending-approval`,
-and runs nothing. On that error the renderer clears its interrupted flag, so
-that the next message is a new prompt, and shows the error without a "Retry",
-which would be refused the same way. A new prompt that comes while an approval
-waits, as after a restart, which does not restore the renderer's flag, denies
-it first and closes its tool call with an `execution-denied` result
+and runs nothing. The renderer shows that error without a "Retry", which would be
+refused the same way. A new prompt that comes while an approval
+waits, as after "Stop", which sends no answer, denies it first and closes its tool call with an `execution-denied` result
 (`closeUnfinishedCalls`): a provider refuses a tool call without a result. An
 approved call that was cut off while it ran is closed with an error that says
 that it may or may not have been applied, and is never run again.
@@ -1329,8 +1342,9 @@ user turns (`trimHistory`), cut at a user message so that no tool call loses
 its result. The LangGraph checkpoints of an earlier version are left out when
 the store is loaded, without an error. Only main loads `AgentStateStore`.
 `clear` wipes the conversations of the cluster's agents and only that
-cluster's; a compaction replaces the conversation with nothing, and the
-summary seeds the next prompt.
+cluster's; a compaction replaces the conversation with its summary, a user
+message. When it fails, the conversation stays, unless `dropOnFailure` is set, as
+before a prompt that would not fit into the context of the model.
 
 ### Lifecycle
 

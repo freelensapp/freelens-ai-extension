@@ -42,6 +42,20 @@ describe("PreferencesPage", () => {
     expect(store().toJSON().secretsRequireApproval).toBe(false);
   });
 
+  it("saves the cost limit of a chat once it is typed in full, and none for what is not an amount", () => {
+    render(<PreferencesPage extension={extension} />);
+    const limit = screen.getByDisplayValue("5");
+
+    fireEvent.change(limit, { target: { value: "0.5" } });
+    expect(store().sessionCostLimit).toBe(5);
+    fireEvent.blur(limit);
+    expect(store().sessionCostLimit).toBe(0.5);
+
+    fireEvent.change(limit, { target: { value: "" } });
+    fireEvent.blur(limit);
+    expect(store().sessionCostLimit).toBe(0);
+  });
+
   it("says that the MCP configuration is saved in clear text", () => {
     render(<PreferencesPage extension={extension} />);
 
@@ -52,7 +66,7 @@ describe("PreferencesPage", () => {
     render(<PreferencesPage extension={extension} />);
 
     const textareas = screen.getAllByRole("textbox").filter((element) => element.tagName === "TEXTAREA");
-    expect(textareas).toHaveLength(2);
+    expect(textareas).toHaveLength(3);
     for (const textarea of textareas) {
       expect(textarea.getAttribute("style")).toBeNull();
       expect(textarea.className).not.toBe("");

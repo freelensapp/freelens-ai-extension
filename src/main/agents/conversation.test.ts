@@ -8,7 +8,6 @@ import {
   findPendingApprovals,
   INTERRUPTED_RESULT,
   NOT_RUN_REASON,
-  promptMessages,
   resumeConversation,
   toHistoryMessages,
   trimHistory,
@@ -143,16 +142,6 @@ describe("trimHistory", () => {
 
   it("keeps a shorter conversation as it is", () => {
     expect(trimHistory(turns(2), 5)).toEqual(turns(2));
-  });
-});
-
-describe("promptMessages", () => {
-  it("is the prompt, after the summary of a compacted session", () => {
-    expect(promptMessages({ kind: "message", text: "hi" })).toEqual([{ role: "user", content: "hi" }]);
-    expect(promptMessages({ kind: "message", text: "hi", summary: "earlier" })).toEqual([
-      { role: "user", content: "Summary of the earlier (compacted) conversation:\nearlier" },
-      { role: "user", content: "hi" },
-    ]);
   });
 });
 

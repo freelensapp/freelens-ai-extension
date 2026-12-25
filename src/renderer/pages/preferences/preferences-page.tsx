@@ -97,6 +97,16 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
     (next) => void preferencesStore.updateMcpConfiguration(next),
   );
 
+  const promptShortcutsField = useStoreValueOnBlur(
+    preferencesStore.promptShortcuts,
+    (next) => (preferencesStore.promptShortcuts = next),
+  );
+  // On blur, since "0." on the way to "0.5" is not a number to save.
+  const sessionCostLimitField = useStoreValueOnBlur(String(preferencesStore.sessionCostLimit), (next) => {
+    const parsed = Number.parseFloat(next);
+    preferencesStore.sessionCostLimit = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  });
+
   const handleAddModel = () => {
     // `addModel` trims the name and ignores empty/duplicate entries.
     preferencesStore.models = addModel(preferencesStore.models, newModelProvider, newModelName);
@@ -184,6 +194,39 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
       <div className={styles.resetModels}>
         <Button plain label="Reset to defaults" onClick={resetModels} />
       </div>
+
+      <HorizontalLine />
+
+      <div className={styles.sectionTitle}>Chat</div>
+      <div className={styles.label}>Cost limit of a chat, in US dollars</div>
+      <div className={styles.hint}>
+        The cost ring next to the prompt fills up to this amount, turns amber at 70% of it and red at 90%. It only
+        warns: the agent goes on. 0 turns it off.
+      </div>
+      <Input type="number" min={0} step={0.5} {...sessionCostLimitField} />
+      <div className={styles.label}>Your ready questions</div>
+      <div className={styles.hint}>
+        A JSON array of {'{ "title", "prompt" }'}, shown as buttons above the prompt. A click puts the prompt into the
+        field.
+      </div>
+      <textarea
+        className={`${styles.textarea} ${styles.promptShortcuts}`}
+        aria-label="Your ready questions"
+        value={promptShortcutsField.value}
+        onChange={(e) => promptShortcutsField.onChange(e.target.value)}
+        onFocus={promptShortcutsField.onFocus}
+        onBlur={promptShortcutsField.onBlur}
+      />
+      <div className={styles.label}>Keep the built-in questions during a chat</div>
+      <div className={styles.hint}>
+        When disabled, they show only until the first message of a chat. Your own questions always show.
+      </div>
+      <Switch
+        className={styles.switch}
+        label="Keep the built-in questions during a chat"
+        checked={preferencesStore.keepBuiltinShortcuts}
+        onChange={(checked: boolean) => (preferencesStore.keepBuiltinShortcuts = checked)}
+      />
 
       <HorizontalLine />
 

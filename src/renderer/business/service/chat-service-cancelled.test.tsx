@@ -72,13 +72,6 @@ const texts = (testId: string) => screen.queryAllByTestId(testId).map((element) 
 describe("useChatService", () => {
   let consoleError: MockInstance<typeof console.error>;
 
-  // The lines the chat logs at error level, which DevTools shows as errors.
-  // React's own development warnings are left out: the transcript's state
-  // updaters write ChatSessionStore, which React's development build reports
-  // when two updates of one tick are applied in a render.
-  const loggedErrors = () =>
-    consoleError.mock.calls.map((call) => String(call[0])).filter((line) => line.startsWith("[useChatService]"));
-
   beforeEach(() => {
     consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
   });
@@ -102,7 +95,7 @@ describe("useChatService", () => {
     await screen.findByText("idle");
     expect(texts("message")).toEqual(["Hello", "Half an"]);
     expect(texts("error")).toEqual([]);
-    expect(loggedErrors()).toEqual([]);
+    expect(consoleError).not.toHaveBeenCalled();
   });
 
   it("ends an Explain cancelled by the bridge with a note, and logs no error", async () => {
@@ -113,7 +106,7 @@ describe("useChatService", () => {
 
     expect(await screen.findByTestId("notice")).toHaveProperty("textContent", CANCELLED_NOTICE);
     expect(texts("error")).toEqual([]);
-    expect(loggedErrors()).toEqual([]);
+    expect(consoleError).not.toHaveBeenCalled();
   });
 
   it("starts the next answer after the note rather than in it", async () => {

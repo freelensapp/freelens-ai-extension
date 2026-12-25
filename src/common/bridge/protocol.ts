@@ -23,7 +23,7 @@ export const BridgeRoute = {
   run: "/agent/run",
   // POST ExplainRequest -> SSE of ExplainEvent
   explain: "/agent/explain",
-  // POST ConversationRequest -> CompactResponse
+  // POST CompactRequest -> CompactResponse
   compact: "/agent/compact",
   // POST ConversationRequest -> {}
   clear: "/agent/clear",
@@ -43,8 +43,8 @@ export interface ConversationRequest {
 }
 
 export type AgentRunInput =
-  // A prompt typed by the user. `summary` seeds a just compacted session.
-  | { kind: "message"; text: string; summary?: string | null }
+  // A prompt typed by the user.
+  | { kind: "message"; text: string }
   // The answer picked for a pending approval ("yes" or "no"), and which one it
   // answers: a repeated answer never reaches the approval that came after it.
   | { kind: "resume"; answer: string; approvalId: string };
@@ -68,10 +68,14 @@ export interface ExplainRequest {
   text: string;
 }
 
+export interface CompactRequest extends ConversationRequest {
+  // What a failure does. When the next prompt would not fit, the conversation is
+  // dropped, so that the prompt fits; when the user asked for the compaction, it
+  // is kept and the request fails.
+  dropOnFailure: boolean;
+}
+
 export interface CompactResponse {
-  // The summary to seed into the next prompt, or null when nothing was
-  // summarized.
-  summary: string | null;
   // The size of the compacted context, which replaces the last reading.
   contextTokens: number;
 }

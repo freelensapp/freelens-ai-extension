@@ -3,6 +3,7 @@ import { BridgeRoute } from "../../common/bridge/protocol";
 import type {
   AgentRunInput,
   AgentRunRequest,
+  CompactRequest,
   ConversationRequest,
   ExplainRequest,
   ModelPricingResponse,
@@ -34,6 +35,11 @@ export const parseConversationRequest = (body: unknown): ConversationRequest => 
   return { clusterId: requireString(record, "clusterId"), conversationId: requireString(record, "conversationId") };
 };
 
+export const parseCompactRequest = (body: unknown): CompactRequest => {
+  const record = requireRecord(body);
+  return { ...parseConversationRequest(record), dropOnFailure: record.dropOnFailure === true };
+};
+
 const parseRunInput = (input: unknown): AgentRunInput => {
   const record = requireRecord(input);
   if (record.kind === "resume") {
@@ -44,8 +50,7 @@ const parseRunInput = (input: unknown): AgentRunInput => {
     };
   }
   if (record.kind === "message") {
-    const summary = typeof record.summary === "string" ? record.summary : null;
-    return { kind: "message", text: requireString(record, "text"), summary };
+    return { kind: "message", text: requireString(record, "text") };
   }
   throw new Error("The run input has an unknown kind.");
 };
@@ -103,7 +108,7 @@ export const createBridgeRoutes = ({
   [BridgeRoute.compact]: {
     method: "POST",
     kind: "json",
-    handle: ({ body }) => runtime.compact(parseConversationRequest(body)),
+    handle: ({ body, signal }) => runtime.compact(parseCompactRequest(body), signal),
   },
   [BridgeRoute.clear]: {
     method: "POST",

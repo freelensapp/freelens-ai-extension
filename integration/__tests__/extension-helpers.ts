@@ -56,7 +56,7 @@ const preferencesTitle = "Freelens AI Settings";
 const preferencesInputLabel = "API key";
 
 // The placeholder of the chat's composer.
-const composerPlaceholder = "Write a message...";
+const composerPlaceholder = "Write a message about this cluster...";
 
 const viewTimeout = { timeout: 60 * 1000 };
 
@@ -928,17 +928,13 @@ function profileJsonFiles(directory: string): string[] {
 const runTimeout = { timeout: 3 * 60 * 1000 };
 
 // The elements of the chat page, by the class names that CSS modules give
-// them in the bundle. The transcript renders a message of the user as a
-// bubble, an answer of the agent as a plain `div`, and an error with its Retry
-// button.
+// them in the bundle.
 // The host's error view, which takes the place of a page that threw.
 const errorViewSelector = ".ErrorBoundary";
-const transcriptSelector = '[class*="_messages-container_"]';
-const sentMessageSelector = `${transcriptSelector} > [class*="_message-bubble_"]`;
-const answerSelector = `${transcriptSelector} > div:not([class])`;
-const chatErrorSelector = `${transcriptSelector} > [class*="_error-message_"]`;
-const runningSelector = '[class*="_chat-loading-spinner_"]';
-const modelSelectSelector = '[class*="_text-input-select-box_"]';
+const transcriptSelector = '[class*="_transcript-content_"]';
+const sentMessageSelector = `${transcriptSelector} > [class*="_user-bubble_"]`;
+const answerSelector = `${transcriptSelector} > [class*="_answer_"]`;
+const chatErrorSelector = `${transcriptSelector} > [class*="_error-item_"]`;
 
 /**
  * Opens the chat page of the extension in the cluster frame, and waits for its
@@ -964,27 +960,37 @@ export async function openChat(frame: Frame): Promise<Locator> {
 }
 
 /**
- * Toggles the list of the agent's tools under the composer, and returns the
- * list once shown. The list comes from main, over the bridge. The button's
- * content is an emoji, which is its accessible name, so it is found by its
- * title.
+ * Runs a slash command of the chat.
  */
-export async function showTools(frame: Frame): Promise<Locator> {
-  await frame.locator('button[title="Show Tools"]').click();
+async function runCommand(frame: Frame, name: string) {
+  const composer = frame.getByPlaceholder(composerPlaceholder, { exact: true });
 
-  const list = frame.locator(".text-input-vertical-list");
-
-  await list.waitFor(viewTimeout);
-
-  return list;
+  await composer.fill(`/${name}`);
+  await composer.press("Enter");
 }
 
 /**
- * Hides the list of the agent's tools.
+ * Opens the dialog with the agent's tools, and returns it once it lists them.
+ * The list comes from main, over the bridge.
+ */
+export async function showTools(frame: Frame): Promise<Locator> {
+  await runCommand(frame, "tools");
+
+  const dialog = frame.getByRole("dialog", { name: "Tools", exact: true });
+
+  await dialog.waitFor(viewTimeout);
+
+  return dialog;
+}
+
+/**
+ * Closes the dialog with the agent's tools.
  */
 export async function hideTools(frame: Frame) {
-  await frame.locator('button[title="Hide Tools"]').click();
-  await frame.locator(".text-input-vertical-list").waitFor({ state: "detached", ...viewTimeout });
+  const dialog = frame.getByRole("dialog", { name: "Tools", exact: true });
+
+  await dialog.press("Escape");
+  await dialog.waitFor({ state: "detached", ...viewTimeout });
 }
 
 /**
@@ -1011,44 +1017,40 @@ export async function waitForExtensionPreferences({ window }: AppSession) {
  * Selects the model in the composer, unless it is selected already.
  */
 export async function selectModel(frame: Frame, model: string) {
-  const select = frame.locator(modelSelectSelector);
-  const selected = select.locator(".Select__single-value").getByText(model, { exact: true });
+  const badge = frame.getByRole("button", { name: /^Model: / });
+  const selected = frame.getByRole("button", { name: `Model: ${model}`, exact: true });
 
-  await select.waitFor(viewTimeout);
+  await badge.waitFor(viewTimeout);
 
   if (await selected.count()) {
     return;
   }
 
   console.log(`select the model ${model}`);
-  await select.locator(".Select__control").click();
-  await frame.locator(".Select__option").getByText(model, { exact: true }).click(viewTimeout);
+  await badge.click();
+  await frame
+    .getByRole("dialog", { name: "Switch model", exact: true })
+    .getByRole("option", { name: model, exact: true })
+    .click(viewTimeout);
   await selected.waitFor(viewTimeout);
 }
 
 /**
- * Clears the chat with "Clear chat", which also clears the conversation of
- * the agents in main, and waits until the transcript is empty. The button is
- * disabled while the transcript is empty already.
+ * Clears the chat, which also clears the conversation of the agents in main,
+ * and waits until the transcript is empty.
  */
 export async function clearChat(frame: Frame) {
-  const button = frame.getByRole("button", { name: "Clear chat", exact: true });
-
-  if (await button.isDisabled()) {
-    return;
-  }
-
   console.log("clear the chat");
-  await button.click();
+  await runCommand(frame, "clear");
   await frame
-    .locator(`${sentMessageSelector}, ${answerSelector}, ${chatErrorSelector}`)
+    .locator(`${transcriptSelector} > *`)
     .first()
     .waitFor({ state: "detached", ...viewTimeout });
 }
 
 /**
  * Waits for the end of a run: for an answer of the agent that contains the
- * expected text, or for any answer without it, and then for the spinner to go.
+ * expected text, or for any answer without it, and then for "Send" to come back.
  * Fails with the text of the chat's error, if the run ends with one. Returns
  * the text of the last answer.
  */
@@ -1058,7 +1060,8 @@ export async function waitForAnswer(frame: Frame, expected?: string): Promise<st
   const failure = frame.locator(chatErrorSelector);
 
   await answer.or(failure).first().waitFor(runTimeout);
-  await frame.locator(runningSelector).waitFor({ state: "detached", ...runTimeout });
+  // The button that sends a prompt stops the run while there is one.
+  await frame.getByRole("button", { name: "Send", exact: true }).waitFor(runTimeout);
 
   if (await failure.count()) {
     throw new Error(`The chat shows an error: ${(await failure.allInnerTexts()).join("; ")}`);

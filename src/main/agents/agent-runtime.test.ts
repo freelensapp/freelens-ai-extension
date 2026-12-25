@@ -5,7 +5,14 @@ import { MockLanguageModelV4 } from "ai/test";
 import { observable, runInAction } from "mobx";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeKubeJsonApi, installFakeClusters } from "../../../test/kube-json-api";
-import { finishPart, messageText, scriptedModel, textParts, toolCallPart } from "../../../test/mock-language-model";
+import {
+  endlessModel,
+  finishPart,
+  messageText,
+  scriptedModel,
+  textParts,
+  toolCallPart,
+} from "../../../test/mock-language-model";
 import { AgentStateStore, PreferencesStore } from "../../common/store";
 import { McpClients } from "../mcp/mcp-clients";
 import { AgentRuntime } from "./agent-runtime";
@@ -134,22 +141,6 @@ describe("AgentRuntime", () => {
       "assistant",
     ]);
     expect(conversation("cluster-b::freelens")).toHaveLength(2);
-  });
-
-  it("seeds the summary of a just compacted session before the prompt", async () => {
-    const runtime = createRuntime();
-
-    await collect(
-      runtime.run(
-        { clusterId: "cluster-a", conversationId: "t1", input: { kind: "message", text: "next", summary: "earlier" } },
-        new AbortController().signal,
-      ),
-    );
-
-    expect(conversation("cluster-a::freelens").slice(0, 2)).toEqual([
-      { role: "user", content: "Summary of the earlier (compacted) conversation:\nearlier" },
-      { role: "user", content: "next" },
-    ]);
   });
 
   it("turns an endpoint error into the message the chat shows", async () => {
@@ -324,24 +315,104 @@ describe("AgentRuntime", () => {
     expect(store().toJSON()).toEqual({ conversations: {} });
   });
 
-  it("compacts a conversation into a summary and replaces it", async () => {
-    store().setConversation("cluster-a::freelens", "t1", [{ role: "user", content: "list the pods" }]);
-    const model = new MockLanguageModelV4({
-      doGenerate: {
-        content: [{ type: "text", text: " three pods " }],
-        finishReason: { unified: "stop", raw: undefined },
-        usage: {
-          inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: undefined },
-          outputTokens: { total: 1, text: 1, reasoning: 0 },
+  describe("compact", () => {
+    const LISTED = [{ role: "user", content: "list the pods" }];
+    const compactRequest = { clusterId: "cluster-a", conversationId: "t1", dropOnFailure: false };
+    const summaryModel = () =>
+      new MockLanguageModelV4({
+        doGenerate: {
+          content: [{ type: "text", text: " three pods " }],
+          finishReason: { unified: "stop", raw: undefined },
+          usage: {
+            inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: undefined },
+            outputTokens: { total: 1, text: 1, reasoning: 0 },
+          },
+          warnings: [],
         },
-        warnings: [],
-      },
+      });
+    const failingModel = () =>
+      new MockLanguageModelV4({
+        doGenerate: async () => {
+          throw new Error("no answer");
+        },
+      });
+    const signal = () => new AbortController().signal;
+
+    beforeEach(() => store().setConversation("cluster-a::freelens", "t1", LISTED));
+
+    it("replaces the conversation with its summary", async () => {
+      const compacted = await createRuntime(undefined, summaryModel()).compact(compactRequest, signal());
+
+      expect(compacted.contextTokens).toBeGreaterThan(0);
+      expect(conversation("cluster-a::freelens")).toEqual([
+        { role: "user", content: "Summary of the earlier (compacted) conversation:\nthree pods" },
+      ]);
     });
 
-    const compacted = await createRuntime(undefined, model).compact({ clusterId: "cluster-a", conversationId: "t1" });
+    it("keeps the conversation when it fails, unless the next prompt would not fit", async () => {
+      const runtime = createRuntime(undefined, failingModel());
 
-    expect(compacted).toEqual({ summary: "three pods", contextTokens: 3 });
-    expect(conversation("cluster-a::freelens")).toEqual([]);
+      await expect(runtime.compact(compactRequest, signal())).rejects.toThrow();
+      expect(conversation("cluster-a::freelens")).toEqual(LISTED);
+
+      expect(await runtime.compact({ ...compactRequest, dropOnFailure: true }, signal())).toEqual({ contextTokens: 0 });
+      expect(conversation("cluster-a::freelens")).toEqual([]);
+    });
+
+    it("keeps the conversation when it is stopped", async () => {
+      const runtime = createRuntime(undefined, summaryModel());
+
+      await expect(runtime.compact({ ...compactRequest, dropOnFailure: true }, AbortSignal.abort())).rejects.toThrow();
+
+      expect(conversation("cluster-a::freelens")).toEqual(LISTED);
+    });
+  });
+
+  describe("with a run in progress", () => {
+    // Runs until the answer has started, which then goes on until the run is stopped.
+    const startRun = async (runtime: AgentRuntime, signal = new AbortController().signal) => {
+      const events = runtime.run(request("cluster-a", "endless"), signal);
+      for (;;) {
+        const { value } = await events.next();
+        if ((value as { type: string } | undefined)?.type === "text") break;
+      }
+      return { ended: collect(events).catch((error: unknown) => error) };
+    };
+    const model = () =>
+      endlessModel((prompt) => (messageText(prompt.at(-1)).includes("endless") ? undefined : textParts("answered")));
+    const STOPPED = [
+      { role: "user", content: "endless" },
+      { role: "assistant", content: "It starts" },
+    ];
+
+    it("keeps the prompt and the answer so far when it is stopped", async () => {
+      const controller = new AbortController();
+      const { ended } = await startRun(createRuntime(undefined, model()), controller.signal);
+
+      controller.abort();
+      await ended;
+
+      expect(conversation("cluster-a::freelens")).toEqual(STOPPED);
+    });
+
+    it("stops it for a new prompt, which sees what it left", async () => {
+      const runtime = createRuntime(undefined, model());
+      await startRun(runtime);
+
+      await collect(runtime.run(request("cluster-a", "next"), new AbortController().signal));
+
+      expect(conversation("cluster-a::freelens").slice(0, 3)).toEqual([...STOPPED, { role: "user", content: "next" }]);
+    });
+
+    it("stops it for a clear, and leaves nothing of it", async () => {
+      const runtime = createRuntime(undefined, model());
+      const { ended } = await startRun(runtime);
+
+      await runtime.clear({ clusterId: "cluster-a", conversationId: "t1" });
+      await ended;
+
+      expect(store().conversations).toEqual({});
+    });
   });
 
   it("ends the kubectl and helm that still run on dispose", async () => {

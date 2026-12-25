@@ -229,8 +229,8 @@ operation through tools, so a model without tool support cannot be used. Models
 with a "thinking" mode may need the handling described in [DeepSeek and other
 "thinking" models](#deepseek-and-other-thinking-models).
 
-No pricing data is available for local models, so the cost estimate stays hidden
-and only the token counter is shown.
+No pricing data is available for local models, so the cost estimate stays hidden;
+the token counts are in **Usage** of the "/" menu.
 
 On networks with TLS inspection, the first `ollama pull` may need the corporate
 root certificate to be trusted by Ollama's environment.
@@ -328,8 +328,18 @@ context of the conversation.
   host and survive application restarts; an unsent prompt draft is kept across
   view switches.
 - **Per-cluster context**: each cluster keeps its own separate conversation.
-- **Token counter and cost estimate**: a live per-session token count and cost
-  estimate sit next to the model list.
+- **Stop**: ends an answer at any time. The agent remembers what it had already
+  done and written.
+- **Commands**: the "/" button, or a "/" typed into the prompt, lists the actions
+  of the chat, such as switching the model, listing the tools, compacting and
+  clearing the conversation.
+- **Ready questions**: buttons above the prompt put a common question into it, such
+  as "Why are pods failing?". Add your own in the preferences.
+- **Namespace filter**: the filter of Freelens is next to the prompt, and the agent
+  knows what you selected.
+- **Context and cost rings**: show how full the context of the model is, and the
+  estimated cost of the chat against a limit from the preferences. The limit only
+  warns. Click a ring for the token counts.
 - **Automatic compaction**: long sessions are compacted before they reach the
   model's input-token limit so the conversation can continue.
 - **Rich rendering**: code blocks use the host Monaco editor, GitHub-flavored

@@ -12,7 +12,6 @@ import { compareStructural, reaction } from "mobx";
 import { checkpointNamespace } from "../../common/agent/checkpoint-namespace";
 import { BridgeErrorCode } from "../../common/bridge/protocol";
 import { DEFAULT_OPENAI_BASE_URL } from "../../common/provider/ai-models";
-import { approximateTokenCount } from "../../common/provider/token-estimate";
 import { AgentStateStore, PreferencesStore } from "../../common/store";
 import { BridgeRequestError } from "../bridge/bridge-error";
 import { McpClients } from "../mcp/mcp-clients";
@@ -21,9 +20,10 @@ import { pendingApprovalEvent, runAgent } from "./agent-service";
 import { type AgentKind, buildFreelensAgent, buildMcpAgent, type ChatAgent } from "./agents";
 import { useAiAnalysisService } from "./ai-analysis-service";
 import {
+  approximateConversationTokens,
   closeUnfinishedCalls,
-  promptMessages,
   resumeConversation,
+  summaryMessage,
   toHistoryMessages,
   trimHistory,
 } from "./conversation";
@@ -35,6 +35,7 @@ import type { LanguageModel, ModelMessage } from "ai";
 
 import type {
   AgentRunRequest,
+  CompactRequest,
   CompactResponse,
   ConversationRequest,
   ExplainRequest,
@@ -49,6 +50,9 @@ export class AgentRuntime {
   private readonly disposers: (() => void)[];
   // The kubectl and helm that the tools of all runs have started.
   private readonly processes = new ProcessRegistry();
+  // The run of each cluster. A run stores its conversation when it is stopped,
+  // so whatever replaces the conversation next stops the run and waits for it.
+  private readonly runs = new Map<string, { controller: AbortController; ended: Promise<void> }>();
 
   constructor(
     // What the agent tells about this extension when it is asked.
@@ -130,7 +134,34 @@ export class AgentRuntime {
     return new Error(describeAgentError(error, this.preferencesStore.openAIBaseUrl || DEFAULT_OPENAI_BASE_URL));
   }
 
-  async *run({ clusterId, conversationId, input, namespaces }: AgentRunRequest, signal: AbortSignal) {
+  private async stopRun(clusterId: string) {
+    const run = this.runs.get(clusterId);
+    run?.controller.abort();
+    await run?.ended;
+  }
+
+  async *run(request: AgentRunRequest, requestSignal: AbortSignal) {
+    const { clusterId } = request;
+    const controller = new AbortController();
+    const ended = Promise.withResolvers<void>();
+    const previous = this.stopRun(clusterId);
+    const run = { controller, ended: ended.promise };
+    this.runs.set(clusterId, run);
+    try {
+      await previous;
+      yield* this.runConversation(request, AbortSignal.any([requestSignal, controller.signal]));
+    } finally {
+      if (this.runs.get(clusterId) === run) {
+        this.runs.delete(clusterId);
+      }
+      ended.resolve();
+    }
+  }
+
+  private async *runConversation(
+    { clusterId, conversationId, input, namespaces }: AgentRunRequest,
+    signal: AbortSignal,
+  ) {
     try {
       const kind = this.activeKind;
       const stored = this.loadConversation(clusterId, kind, conversationId);
@@ -146,7 +177,7 @@ export class AgentRuntime {
         }
         messages = resumed;
       } else {
-        messages = trimHistory([...closeUnfinishedCalls(stored), ...promptMessages(input)]);
+        messages = trimHistory([...closeUnfinishedCalls(stored), { role: "user", content: input.text }]);
       }
       const agent = await this.buildAgent(clusterId, kind, namespaces);
       if (input.kind === "resume") {
@@ -163,6 +194,10 @@ export class AgentRuntime {
       }
       yield* runAgent({ agent, messages, signal, save });
     } catch (error) {
+      if (signal.aborted) {
+        this.log.info("The run was stopped", { clusterId, conversationId });
+        throw error;
+      }
       if (error instanceof BridgeRequestError) {
         this.log.warn(error.message, { clusterId, conversationId });
         throw error;
@@ -178,26 +213,39 @@ export class AgentRuntime {
         yield { type: "text" as const, text: chunk };
       }
     } catch (error) {
+      if (signal.aborted) {
+        this.log.info("The AI analysis was stopped");
+        throw error;
+      }
       this.log.error("Error in AI analysis: ", error);
       throw this.describeError(error);
     }
   }
 
-  // Summarizes the stored conversation, replaces it with nothing, and returns
-  // the summary to seed into the next prompt. On any failure the conversation
-  // is still replaced (best effort) so the next prompt cannot exceed the limit;
-  // only the summary context is lost.
-  async compact({ clusterId, conversationId }: ConversationRequest): Promise<CompactResponse> {
+  // Replaces the stored conversation with a summary of it.
+  async compact(
+    { clusterId, conversationId, dropOnFailure }: CompactRequest,
+    signal: AbortSignal,
+  ): Promise<CompactResponse> {
     const kind = this.activeKind;
     try {
       const messages = this.loadConversation(clusterId, kind, conversationId);
-      const summary = await useSessionCompactionService(this.getModel).summarize(toHistoryMessages(messages));
-      this.saveConversation(clusterId, kind, conversationId, []);
-      return { summary: summary.length > 0 ? summary : null, contextTokens: approximateTokenCount(summary) };
+      const summary = await useSessionCompactionService(this.getModel).summarize(toHistoryMessages(messages), signal);
+      signal.throwIfAborted();
+      const compacted = summary.length > 0 ? [summaryMessage(summary)] : [];
+      this.saveConversation(clusterId, kind, conversationId, compacted);
+      return { contextTokens: approximateConversationTokens(compacted) };
     } catch (error) {
+      if (signal.aborted) {
+        this.log.info("The compaction was stopped", { clusterId, conversationId });
+        throw error;
+      }
       this.log.error("Failed to compact session: ", error);
+      if (!dropOnFailure) {
+        throw this.describeError(error);
+      }
       this.saveConversation(clusterId, kind, conversationId, []);
-      return { summary: null, contextTokens: 0 };
+      return { contextTokens: 0 };
     }
   }
 
@@ -205,6 +253,7 @@ export class AgentRuntime {
   // after a clear does not restore the model-side context. Other clusters'
   // memory is left untouched.
   async clear({ clusterId }: ConversationRequest): Promise<Record<string, never>> {
+    await this.stopRun(clusterId);
     this.store.clearForCluster(clusterId);
     return {};
   }

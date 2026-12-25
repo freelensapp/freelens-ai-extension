@@ -83,47 +83,26 @@ export class ChatSessionStore extends Common.Store.ExtensionStore<ChatSessionMod
     return this.session(clusterId).messages;
   }
 
-  setMessages(clusterId: string, messages: MessageObject[]): void {
-    this.patch(clusterId, { messages });
-  }
-
   getConversationId(clusterId: string): string {
     return this.session(clusterId).conversationId;
-  }
-
-  setConversationId(clusterId: string, conversationId: string): void {
-    this.patch(clusterId, { conversationId });
   }
 
   getTokenUsage(clusterId: string): TokenUsage {
     return this.session(clusterId).tokenUsage ?? emptyTokenUsage();
   }
 
-  setTokenUsage(clusterId: string, tokenUsage: TokenUsage): void {
-    this.patch(clusterId, { tokenUsage });
-  }
-
   getLastInputTokens(clusterId: string): number {
     return this.session(clusterId).lastInputTokens ?? 0;
   }
 
-  setLastInputTokens(clusterId: string, lastInputTokens: number): void {
-    this.patch(clusterId, { lastInputTokens });
+  /** Saves the chat, all of it at once: the renderer has the state, and the store the copy. */
+  save(clusterId: string, session: ChatSession): void {
+    this.patch(clusterId, session);
   }
 
   getPermissionMode(clusterId: string): PersistedPermissionMode {
     const { permissionMode } = this.session(clusterId);
     return isPersistedMode(permissionMode) ? permissionMode : "manual";
-  }
-
-  setPermissionMode(clusterId: string, permissionMode: PersistedPermissionMode): void {
-    this.patch(clusterId, { permissionMode });
-  }
-
-  clear(clusterId: string): void {
-    // Clearing the session also zeroes the token counter and the context-size
-    // estimate that drives compaction.
-    this.patch(clusterId, { messages: [], tokenUsage: emptyTokenUsage(), lastInputTokens: 0 });
   }
 
   fromStore(model: ChatSessionModel): void {

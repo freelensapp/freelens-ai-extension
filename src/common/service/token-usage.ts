@@ -86,13 +86,3 @@ export const addTokenUsage = (total: TokenUsage, delta: TokenUsage): TokenUsage 
 // True when every field is zero, so callers can skip emitting an empty delta.
 export const isEmptyTokenUsage = (usage: TokenUsage): boolean =>
   usage.input === 0 && usage.cached === 0 && usage.output === 0 && !usage.cacheWrite;
-
-/**
- * Render the session totals as the compact counter requested in the issue:
- * `in:xxx (cached:zzz) + out:yyy`. Counts use locale grouping so large totals
- * stay readable.
- */
-export const formatTokenUsage = (usage: TokenUsage): string => {
-  const format = (value: number) => value.toLocaleString("en-US");
-  return `in:${format(usage.input)} (cached:${format(usage.cached)}) + out:${format(usage.output)}`;
-};

@@ -8,7 +8,7 @@ import { AgentRuntime } from "../agents/agent-runtime";
 import { createBridgeRoutes, parseAgentRunRequest, parseConversationRequest, parseExplainRequest } from "./routes";
 import { type BridgeServer, startBridgeServer } from "./server";
 
-import type { AgentRunRequest, ApprovalRequest } from "../../common/bridge/protocol";
+import type { AgentRunRequest, ApprovalRequest, CompactRequest } from "../../common/bridge/protocol";
 
 // The model of a real runtime, scripted: it asks to delete a pod when the
 // prompt names pods, which waits on the user's approval before anything runs,
@@ -32,17 +32,7 @@ describe("parseAgentRunRequest", () => {
   it("reads a message run", () => {
     expect(
       parseAgentRunRequest({ clusterId: "c1", conversationId: "t1", input: { kind: "message", text: "hi" } }),
-    ).toEqual({ clusterId: "c1", conversationId: "t1", input: { kind: "message", text: "hi", summary: null } });
-  });
-
-  it("keeps the summary of a just compacted session", () => {
-    expect(
-      parseAgentRunRequest({
-        clusterId: "c1",
-        conversationId: "t1",
-        input: { kind: "message", text: "hi", summary: "earlier" },
-      }).input,
-    ).toEqual({ kind: "message", text: "hi", summary: "earlier" });
+    ).toEqual({ clusterId: "c1", conversationId: "t1", input: { kind: "message", text: "hi" } });
   });
 
   it("reads the answer of a resume run", () => {
@@ -107,7 +97,7 @@ describe("createBridgeRoutes over HTTP", () => {
     explain: vi.fn(async function* () {
       yield { type: "text" as const, text: "explained" };
     }),
-    compact: vi.fn(async () => ({ summary: "short", contextTokens: 2 })),
+    compact: vi.fn(async (_request: CompactRequest, _signal: AbortSignal) => ({ contextTokens: 2 })),
     clear: vi.fn(async () => ({})),
     tools: vi.fn(async () => [{ name: "freelens_resources", description: "Get all namespaces" }]),
   });
@@ -241,10 +231,9 @@ describe("createBridgeRoutes over HTTP", () => {
     const base = await start(runtime);
     const get = (path: string) => fetch(`${base}${path}`, { headers: { [BRIDGE_TOKEN_HEADER]: TOKEN } });
 
-    expect(await (await post(base, BridgeRoute.compact, { clusterId: "c1", conversationId: "t1" })).json()).toEqual({
-      summary: "short",
-      contextTokens: 2,
-    });
+    const compact = { clusterId: "c1", conversationId: "t1", dropOnFailure: true };
+    expect(await (await post(base, BridgeRoute.compact, compact)).json()).toEqual({ contextTokens: 2 });
+    expect(runtime.compact).toHaveBeenCalledWith(compact, expect.any(AbortSignal));
     expect(await (await post(base, BridgeRoute.clear, { clusterId: "c1", conversationId: "t1" })).json()).toEqual({});
     expect(runtime.clear).toHaveBeenCalledWith({ clusterId: "c1", conversationId: "t1" });
     expect(await (await get(`${BridgeRoute.tools}?clusterId=c1`)).json()).toEqual({
