@@ -109,6 +109,9 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
   // whole lifetime. All durable session data (transcript, conversation thread,
   // agent checkpoints) is keyed by this id so each cluster keeps its own chat.
   const [clusterId] = useState<string>(() => getActiveClusterId());
+  // A copy of the mode in ChatSessionStore for the render, which must not read that
+  // store: the messages are saved to it while React renders this component.
+  const [persistedMode, _setPersistedMode] = useState(() => chatSessionStore.getPermissionMode(clusterId));
   const [conversationId, _setConversationId] = useState("");
   const [isLoading, _setLoading] = useState(false);
   const [isConversationInterrupted, _setConversationInterrupted] = useState(false);
@@ -403,7 +406,9 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
   const setPermissionMode = (permissionMode: PermissionMode) => {
     const persisted = isPersistedMode(permissionMode);
     preferencesStore.temporaryMode = persisted ? null : permissionMode;
-    chatSessionStore.setPermissionMode(clusterId, persisted ? permissionMode : "manual");
+    const mode = persisted ? permissionMode : "manual";
+    chatSessionStore.setPermissionMode(clusterId, mode);
+    _setPersistedMode(mode);
   };
 
   // Estimate the session cost for the currently selected model. Zero when the
@@ -426,7 +431,7 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
         selectedModel: preferencesStore.selectedModel,
         mcpEnabled: preferencesStore.mcpEnabled,
         mcpConfiguration: preferencesStore.mcpConfiguration,
-        permissionMode: getPermissionMode(),
+        permissionMode: preferencesStore.temporaryMode ?? persistedMode,
         getPermissionMode,
         explainEvent: preferencesStore.explainEvent,
         conversationId,
