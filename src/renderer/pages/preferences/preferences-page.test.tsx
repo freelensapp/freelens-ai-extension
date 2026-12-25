@@ -25,8 +25,14 @@ afterEach(() => {
 
 const store = () => PreferencesStore.getInstanceOrCreate<PreferencesStore>();
 
-// The Select stand-ins in the order of the page: the provider of a new model, then
-// the reasoning effort.
+// Types the name of a model into the picker and takes it.
+const addByName = (name: string) => {
+  fireEvent.change(screen.getByRole("combobox", { name: "Model to add" }), { target: { value: name } });
+  fireEvent.click(screen.getByRole("button", { name: `Add "${name.trim()}"` }));
+};
+
+// The Select stand-ins in the order of the page: the provider of a new model, the
+// model, then the reasoning effort.
 const selects = () => screen.getAllByTestId("select");
 
 // The stand-in of the Switch passes its label on as an attribute.
@@ -115,10 +121,10 @@ describe("PreferencesPage", () => {
   it("sets the reasoning effort from the option picked, and back to the default when cleared", () => {
     render(<PreferencesPage extension={extension} />);
 
-    fireEvent.click(within(selects()[1]).getByRole("button", { name: "High" }));
+    fireEvent.click(within(selects()[2]).getByRole("button", { name: "High" }));
     expect(store().openAIReasoningEffort).toBe("high");
 
-    fireEvent.click(within(selects()[1]).getByRole("button", { name: "Clear" }));
+    fireEvent.click(within(selects()[2]).getByRole("button", { name: "Clear" }));
     expect(store().openAIReasoningEffort).toBe("");
   });
 
@@ -126,8 +132,7 @@ describe("PreferencesPage", () => {
     render(<PreferencesPage extension={extension} />);
 
     fireEvent.click(within(selects()[0]).getByRole("button", { name: "Clear" }));
-    fireEvent.change(screen.getByPlaceholderText("Model name, e.g. gpt-6.1-sol"), { target: { value: " o4-mini " } });
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    addByName(" o4-mini ");
 
     expect(store().models.at(-1)).toEqual({ provider: AIProviders.OPEN_AI, name: "o4-mini" });
     expect(screen.getByText("o4-mini")).toBeDefined();
@@ -140,13 +145,10 @@ describe("PreferencesPage", () => {
     render(<PreferencesPage extension={extension} />);
 
     fireEvent.click(within(selects()[0]).getByRole("button", { name: "Anthropic" }));
-    const name = screen.getByPlaceholderText("Model name, e.g. claude-opus-5-6");
-    fireEvent.change(name, { target: { value: "claude-opus-5-6" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    addByName("claude-opus-5-6");
     expect(store().selection).toEqual({ provider: AIProviders.ANTHROPIC, name: "claude-opus-5-6" });
 
-    fireEvent.change(name, { target: { value: "claude-haiku-5-5" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    addByName("claude-haiku-5-5");
     expect(store().selectedModel).toBe("claude-opus-5-6");
   });
 
@@ -164,12 +166,12 @@ describe("PreferencesPage", () => {
     toggle("Anthropic");
     expect(store().toJSON().enabledProviders).toEqual([AIProviders.OPEN_AI, AIProviders.ANTHROPIC]);
     expect(keyField("Anthropic")).not.toBeNull();
-    expect(screen.getByPlaceholderText("Model name, e.g. claude-opus-5-6")).toBeDefined();
+    expect(screen.getByPlaceholderText(/type a name, e\.g\. claude-opus-5-6$/)).toBeDefined();
 
     toggle("Anthropic");
     expect(keyField("Anthropic")).toBeNull();
     expect(store().toJSON().savedKeys).toEqual([AIProviders.ANTHROPIC]);
-    expect(screen.getByPlaceholderText("Model name, e.g. gpt-6.1-sol")).toBeDefined();
+    expect(screen.getByPlaceholderText(/type a name, e\.g\. gpt-6\.1-sol$/)).toBeDefined();
 
     toggle("OpenAI");
     expect(screen.getAllByText("OpenAI (off)")).toHaveLength(store().models.length);

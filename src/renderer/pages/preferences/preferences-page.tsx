@@ -7,6 +7,7 @@ import { isAgentConfigured, usableModels } from "../../../common/provider/chat-r
 import { addModel, removeModelAt, resolveSelectedModel } from "../../../common/provider/model-list";
 import { TextEditor } from "../../components/text-editor/text-editor";
 import { ApiKeyField, type ApiKeyFieldProps } from "./api-key-field";
+import { ModelPicker } from "./model-picker";
 import styles from "./preferences-page.module.scss";
 
 const { observer } = MobxReact;
@@ -137,7 +138,6 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
   // Undefined while every provider is turned off.
   const newModelProvider =
     pickedProvider && enabledProviders.includes(pickedProvider) ? pickedProvider : enabledProviders[0];
-  const [newModelName, setNewModelName] = useState<string>("");
 
   const customAgentRulesField = useStoreValueOnBlur(
     () => preferencesStore.customAgentRules,
@@ -173,13 +173,8 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
     }
   };
 
-  const handleAddModel = () => {
-    if (!newModelProvider) {
-      return;
-    }
-    // `addModel` trims the name and ignores empty/duplicate entries.
-    preferencesStore.models = addModel(preferencesStore.models, newModelProvider, newModelName);
-    setNewModelName("");
+  const handleAddModel = (provider: AIProviders, name: string) => {
+    preferencesStore.models = addModel(preferencesStore.models, provider, name);
     // The default model is one of OpenAI, of no use to those who have the key of
     // another provider only.
     const usable = usableModels(preferencesStore);
@@ -246,7 +241,7 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
 
       <div className={styles.sectionTitle}>Models</div>
       <div className={styles.sectionHint}>
-        Add or remove the models offered in the chat. The model name is sent to the provider API.
+        The models offered in the chat. Choose others from the list of their provider, or type a name.
       </div>
       {preferencesStore.models.map((model, index) => (
         <div key={`${model.provider}/${model.name}`} className={styles.modelRow}>
@@ -269,14 +264,12 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
             />
           </div>
           <div className={styles.addModelName}>
-            <Input
-              placeholder={`Model name, e.g. ${PROVIDERS[newModelProvider].exampleModel}`}
-              value={newModelName}
-              onChange={(value: string) => setNewModelName(value)}
-              onSubmit={handleAddModel}
+            <ModelPicker
+              key={newModelProvider}
+              provider={newModelProvider}
+              onPick={(name) => handleAddModel(newModelProvider, name)}
             />
           </div>
-          <Button primary label="Add" onClick={handleAddModel} />
         </div>
       ) : (
         <div className={styles.hint}>Turn on a provider to add its models.</div>

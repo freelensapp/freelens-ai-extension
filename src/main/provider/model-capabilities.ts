@@ -42,6 +42,21 @@ const RESPONSES_API_MODEL_PATTERNS: RegExp[] = [/gpt-6/i, /gpt-5\.6/i, /gpt-5\.\
 export const requiresResponsesApi = (modelName: string): boolean =>
   RESPONSES_API_MODEL_PATTERNS.some((pattern) => pattern.test(modelName));
 
+// What the list of a provider has next to its chat models: embeddings, images, audio,
+// video, moderation, models of the old completions API, and agents that take only the
+// tools of their provider. Only the picker of the preferences asks, where a name that
+// is hidden by mistake can still be typed.
+const NOT_CHAT_PATTERNS: RegExp[] = [
+  /embed|rerank|moderation|guard/i,
+  /image|imagen|nano-banana|dall-e|sora|veo-|genie|diffusion/i,
+  /whisper|tts|audio|realtime|transcribe|speech|lyria|(^|[-\/])live(-|$)/i,
+  /babbage|davinci|turbo-instruct|(^|\/)aqa$/i,
+  /deep-research|computer-use|antigravity/i,
+];
+
+export const isChatModel = (modelName: string): boolean =>
+  !NOT_CHAT_PATTERNS.some((pattern) => pattern.test(modelName));
+
 // DeepSeek models emit native tool calls in their "DSML" markup
 // (`<｜｜DSML｜｜invoke name="...">`). OpenAI-compatible endpoints that lack a
 // server-side tool-call parser leak this markup into the assistant text instead

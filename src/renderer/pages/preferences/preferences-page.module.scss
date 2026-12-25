@@ -89,6 +89,15 @@
   min-width: 120px;
 }
 
+// The menu of the host is as wide as its longest line and wraps nothing. Without a width
+// of its own, the text takes that of the field and wraps.
+.pickerMessage {
+  width: 0;
+  min-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .addModelName {
   flex: 1;
 }

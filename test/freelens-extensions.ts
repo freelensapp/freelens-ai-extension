@@ -236,14 +236,38 @@ function Input({ type, placeholder, value, onChange, onSubmit, onFocus, onBlur }
 interface SelectProps {
   options: { value: unknown; label: string }[];
   onChange?: (option: { value: unknown; label: string } | null) => void;
+  onMenuOpen?: () => void;
+  onInputChange?: (value: string) => void;
+  "aria-label"?: string;
+  placeholder?: string;
+  noOptionsMessage?: () => React.ReactNode;
 }
 
 // One button per option, and one that clears the selection as react-select
-// does, with `null`.
-function Select({ options, onChange }: SelectProps) {
+// does, with `null`. A Select that reads what is typed has its field too, whose
+// focus opens the menu.
+function Select({
+  options,
+  onChange,
+  onMenuOpen,
+  onInputChange,
+  "aria-label": label,
+  placeholder,
+  noOptionsMessage,
+}: SelectProps) {
   return React.createElement(
     "div",
     { "data-testid": "select" },
+    onInputChange &&
+      React.createElement("input", {
+        key: "input",
+        role: "combobox",
+        "aria-label": label,
+        placeholder,
+        onFocus: onMenuOpen,
+        onChange: (event: React.ChangeEvent<HTMLInputElement>) => onInputChange(event.target.value),
+      }),
+    options.length === 0 && noOptionsMessage && React.createElement("div", { key: "empty" }, noOptionsMessage()),
     ...options.map((option) =>
       React.createElement(
         "button",
