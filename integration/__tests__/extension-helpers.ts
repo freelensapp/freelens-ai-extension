@@ -50,10 +50,10 @@ const sanitizedExtensionId = extensionName.replace("@", "").replace("/", "--");
 // (`MAIN_PAGE_ID`), after the sanitized package name.
 const chatPageUrl = `/extension/${sanitizedExtensionId}/ai-extension-main-page`;
 
-// The title and the label of the first input of the extension's
+// The title and the label of the first switch of the extension's
 // `appPreferences` entry.
 const preferencesTitle = "Freelens AI Settings";
-const preferencesInputLabel = "OpenAI API key";
+const preferencesSwitchLabel = "Use OpenAI";
 
 // The placeholders of the base URLs of the providers, which are their defaults.
 const baseUrlPlaceholders = {
@@ -575,7 +575,8 @@ export async function installExtension({ window }: AppSession, { reinstall = fal
 
 /**
  * Opens the extension's tab in the "Extensions" tab group of the preferences,
- * and waits for the title and the input label of the extension's block. The
+ * and waits for the title and the switch of OpenAI of the extension's block,
+ * which is there whichever provider is turned on, unlike the fields of one. The
  * entry sets no `showInPreferencesTab`, so it is on the page of that tab
  * (`registrator-for-preference-items.injectable.tsx` in Freelens). It does not
  * change the preference.
@@ -588,7 +589,10 @@ export async function openExtensionPreferences({ window }: AppSession) {
   );
 
   await page.getByText(preferencesTitle, { exact: true }).waitFor(viewTimeout);
-  await page.getByRole("group", { name: preferencesInputLabel, exact: true }).waitFor(viewTimeout);
+  // The checkbox itself is hidden behind the look of the switch.
+  await page
+    .getByRole("switch", { name: preferencesSwitchLabel, exact: true })
+    .waitFor({ state: "attached", ...viewTimeout });
 }
 
 /**

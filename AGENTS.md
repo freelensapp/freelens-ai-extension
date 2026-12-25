@@ -779,7 +779,7 @@ either process:
   app has, installs this checkout in place from the Extensions page and opens
   its preferences page, without changing a preference: the extension's tab in
   the "Extensions" tab group shows the title "Freelens AI Settings" and the
-  field of the OpenAI API key. It needs no cluster.
+  switch of OpenAI. It needs no cluster.
 - `chat.tests.ts` opens the kind cluster with the test objects of
   `integration/fixtures/`: the namespace `integration-tests` and a Warning
   event in it about its `default` ServiceAccount, so no image is pulled. The
