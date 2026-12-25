@@ -33,9 +33,13 @@ export interface PreferencesModel {
   podLogsTailLines: number;
   customAgentRules: string;
   yoloModeEnabled: boolean;
+  sessionCostLimit: number;
+  promptShortcuts: string;
+  keepBuiltinShortcuts: boolean;
 }
 
 export const DEFAULT_POD_LOGS_TAIL_LINES = 1000;
+export const DEFAULT_SESSION_COST_LIMIT = 5;
 
 export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesModel> {
   // Persistent
@@ -73,6 +77,13 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
   customAgentRules: string = "";
   // Whether the chat offers the permission mode that never asks.
   yoloModeEnabled: boolean = false;
+  // The cost of one conversation, in US dollars, at which the cost ring of the
+  // chat is full; 0 for none. It stops nothing.
+  sessionCostLimit: number = DEFAULT_SESSION_COST_LIMIT;
+  // The user's own ready questions of the chat, a JSON array (src/common/chat/prompt-shortcuts.ts).
+  promptShortcuts: string = "[]";
+  // Whether the built-in ones stay after the first message of a chat.
+  keepBuiltinShortcuts: boolean = true;
 
   // Not persistent
   explainEvent: MessageObject = {} as MessageObject;
@@ -100,6 +111,9 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
         podLogsTailLines: DEFAULT_POD_LOGS_TAIL_LINES,
         customAgentRules: "",
         yoloModeEnabled: false,
+        sessionCostLimit: DEFAULT_SESSION_COST_LIMIT,
+        promptShortcuts: "[]",
+        keepBuiltinShortcuts: true,
         mcpConfiguration: JSON.stringify(
           {
             mcpServers: {
@@ -136,6 +150,9 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
       podLogsTailLines: observable,
       customAgentRules: observable,
       yoloModeEnabled: observable,
+      sessionCostLimit: observable,
+      promptShortcuts: observable,
+      keepBuiltinShortcuts: observable,
       explainEvent: observable,
       temporaryMode: observable,
     });
@@ -167,6 +184,9 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
         : DEFAULT_POD_LOGS_TAIL_LINES;
     this.customAgentRules = preferencesModel.customAgentRules ?? "";
     this.yoloModeEnabled = preferencesModel.yoloModeEnabled ?? false;
+    this.sessionCostLimit = preferencesModel.sessionCostLimit ?? DEFAULT_SESSION_COST_LIMIT;
+    this.promptShortcuts = preferencesModel.promptShortcuts ?? "[]";
+    this.keepBuiltinShortcuts = preferencesModel.keepBuiltinShortcuts ?? true;
     // For good: the mode does not come back when the preference is turned on again.
     if (!this.yoloModeEnabled && this.temporaryMode === "yolo") {
       this.temporaryMode = null;
@@ -197,6 +217,9 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
       podLogsTailLines: this.podLogsTailLines,
       customAgentRules: this.customAgentRules,
       yoloModeEnabled: this.yoloModeEnabled,
+      sessionCostLimit: this.sessionCostLimit,
+      promptShortcuts: this.promptShortcuts,
+      keepBuiltinShortcuts: this.keepBuiltinShortcuts,
     };
   }
 }

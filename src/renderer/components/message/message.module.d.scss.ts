@@ -1,11 +1,11 @@
 declare const classNames: {
-  readonly messageBubble: "messageBubble";
-  readonly sent: "sent";
-  readonly errorMessage: "errorMessage";
-  readonly noticeMessage: "noticeMessage";
+  readonly userBubble: "userBubble";
+  readonly answer: "answer";
+  readonly notice: "notice";
+  readonly errorItem: "errorItem";
   readonly retryButton: "retryButton";
-  readonly reasoningDetails: "reasoningDetails";
+  readonly reasoning: "reasoning";
   readonly reasoningSummary: "reasoningSummary";
-  readonly reasoningContent: "reasoningContent";
+  readonly reasoningBody: "reasoningBody";
 };
 export = classNames;

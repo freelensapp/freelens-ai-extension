@@ -1,67 +1,66 @@
-.message-bubble {
-  padding: 10px 15px;
-  margin: 15px 0 15px 0;
-  border-radius: 20px;
-  max-width: 50%;
-  word-wrap: break-word;
-  align-self: flex-start;
-  background-color: #333;
-  white-space: pre-line;
-
-  &.sent {
-    align-self: flex-end;
-    background-color: var(--blue);
-    color: var(--textColorPrimaryAccent, #fff);
-  }
+.user-bubble {
+  align-self: flex-end;
+  max-width: 80%;
+  padding: 0.5em 0.8em;
+  border-radius: 10px 10px 2px 10px;
+  background: var(--primary);
+  color: var(--textColorPrimaryAccent, #fff);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-.error-message {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
+.answer {
+  align-self: stretch;
+  // A wide table or code block scrolls in itself.
+  min-width: 0;
 }
 
-.notice-message {
-  margin: 8px 0;
-  color: var(--textColorDimmed);
-  font-size: 0.9em;
+.notice {
+  align-self: center;
+  max-width: 90%;
+  font-size: 0.8em;
   font-style: italic;
+  text-align: center;
+  opacity: 0.6;
+}
+
+.error-item {
+  align-self: stretch;
+  padding: 0.6em 0.8em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--colorError) 12%, transparent);
 }
 
 .retry-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
-  border: 1px solid var(--colorInfo);
-  border-radius: 14px;
-  background: transparent;
-  color: var(--colorInfo);
-  font-size: 0.9em;
+  margin-top: 0.5em;
+  padding: 0.3em 1em;
   cursor: pointer;
+  border: 1px solid var(--colorError);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--colorError);
 
   &:hover {
-    background-color: var(--colorInfo);
-    color: var(--mainBackground);
+    background: color-mix(in srgb, var(--colorError) 15%, transparent);
   }
 }
 
-.reasoning-details {
-  margin: 8px 0;
-  color: var(--textColorDimmed);
-  font-size: 0.9em;
+.reasoning {
+  margin: 0.2em 0 0.4em;
+  font-size: 0.85em;
+  opacity: 0.75;
+}
 
-  .reasoning-summary {
-    cursor: pointer;
-    user-select: none;
-    color: var(--textColorDimmed);
-  }
+.reasoning-summary {
+  cursor: pointer;
+  font-style: italic;
+  user-select: none;
+}
 
-  .reasoning-content {
-    margin-top: 6px;
-    white-space: pre-wrap;
-    word-wrap: break-word;
-    color: var(--textColorDimmed);
-  }
+.reasoning-body {
+  margin-top: 0.3em;
+  padding-left: 0.6em;
+  border-left: 2px solid rgba(127, 127, 127, 0.35);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

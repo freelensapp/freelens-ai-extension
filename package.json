@@ -85,7 +85,6 @@
     "esbuild": "0.28.2",
     "jsdom": "31.3.0",
     "loglevel": "^1.9.2",
-    "lucide-react": "^1.63.0",
     "mobx": "7.1.8",
     "mobx-react": "10.0.4",
     "monaco-editor": "0.58.0",

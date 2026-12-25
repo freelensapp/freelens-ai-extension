@@ -1,52 +1,66 @@
-import * as React from "react";
-
-const { useEffect, useRef } = React;
-
-import { MessageType } from "../../../common/objects/message-type";
+import { useEffect, useRef, useState } from "react";
 import useChatService from "../../business/service/chat-service";
 import { useApplicationStatusStore } from "../../context/application-context";
 
-import type { MessageObject } from "../../../common/objects/message-object";
+// How far from the end, in pixels, the transcript still counts as read to it.
+const END_DISTANCE = 80;
 
 export const useChatHook = () => {
-  const chatService = useChatService();
-  const applicationStatusStore = useApplicationStatusStore();
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const { sendMessageToAgent } = useChatService();
+  const { chatMessages, isLoading, takeExplainEvent } = useApplicationStatusStore();
+  const transcriptRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const lastScrollTop = useRef(0);
+  const [atEnd, setAtEnd] = useState(true);
+  const atEndRef = useRef(atEnd);
+  atEndRef.current = atEnd;
 
-  // On load scroll to bottom
+  const scrollToEnd = () => {
+    const element = transcriptRef.current;
+    if (!element) return;
+    element.scrollTop = element.scrollHeight;
+    lastScrollTop.current = element.scrollTop;
+  };
+
+  // The transcript follows an answer only while the user has not scrolled up.
   useEffect(() => {
-    _scrollToBottom();
+    if (atEnd) scrollToEnd();
+  }, [chatMessages, atEnd]);
+
+  // An editor of a code block gets its height after the render that adds it, and
+  // the prompt field takes its height from the transcript.
+  useEffect(() => {
+    const observer = new ResizeObserver(() => {
+      if (atEndRef.current) scrollToEnd();
+    });
+    for (const { current } of [transcriptRef, contentRef]) {
+      if (current) observer.observe(current);
+    }
+    return () => observer.disconnect();
   }, []);
 
-  // Scroll to bottom when a message is sent in the chat
-  useEffect(() => {
-    _scrollToBottom();
-  }, [applicationStatusStore.chatMessages]);
-
-  // Perform EXPLAIN when an explain message is sent
-  useEffect(() => {
-    if (applicationStatusStore.chatMessages !== null) {
-      const explainMessage = applicationStatusStore.explainEvent;
-      if (explainMessage && MessageType.EXPLAIN === explainMessage.type) {
-        chatService.sendMessageToAgent(explainMessage);
-        applicationStatusStore.setExplainEvent({} as MessageObject);
-      }
-    }
-  }, [applicationStatusStore.chatMessages, applicationStatusStore.explainEvent]);
-
-  const sendMessageToAgent = (message: MessageObject) => {
-    chatService.sendMessageToAgent(message);
+  const onScroll = () => {
+    const element = transcriptRef.current;
+    if (!element) return;
+    // A transcript that grew is away from its end too; only a move up is the user's.
+    if (element.scrollHeight - element.scrollTop - element.clientHeight < END_DISTANCE) setAtEnd(true);
+    else if (element.scrollTop < lastScrollTop.current) setAtEnd(false);
+    lastScrollTop.current = element.scrollTop;
   };
 
-  const _scrollToBottom = (withDelay: boolean = true) => {
-    const el = containerRef.current;
-    if (el) {
-      const delay = withDelay ? 10 : 0;
-      setTimeout(() => {
-        el.scrollTop = el.scrollHeight;
-      }, delay);
-    }
+  const jumpToEnd = () => {
+    scrollToEnd();
+    setAtEnd(true);
   };
 
-  return { containerRef, sendMessageToAgent };
+  // "Explain" of an event opens this page; one picked during a run waits for its
+  // end. It is taken from the store, once: StrictMode runs the effect twice.
+  useEffect(() => {
+    const message = isLoading ? undefined : takeExplainEvent();
+    if (message) {
+      sendMessageToAgent(message);
+    }
+  }, [isLoading]);
+
+  return { transcriptRef, contentRef, atEnd, onScroll, jumpToEnd };
 };

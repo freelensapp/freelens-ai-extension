@@ -1,41 +1,37 @@
-import { Loader2 } from "lucide-react";
-import { getTextMessage } from "../../business/objects/message-object-provider";
 import { useApplicationStatusStore } from "../../context/application-context";
+import { Composer } from "../composer";
 import { Message } from "../message";
-import { TextInput } from "../text-input";
 import styles from "./chat.module.scss";
 import { useChatHook } from "./chat-hook";
 
-import type { MessageObject } from "../../../common/objects/message-object";
-
 export const Chat = () => {
-  const applicationStatusStore = useApplicationStatusStore();
-  const chatHook = useChatHook();
+  const { chatMessages, isLoading } = useApplicationStatusStore();
+  const { transcriptRef, contentRef, atEnd, onScroll, jumpToEnd } = useChatHook();
 
   return (
-    <>
-      <div className={styles.chatContainer}>
-        <div className={styles.messagesContainer} ref={chatHook.containerRef}>
-          {applicationStatusStore.chatMessages?.map((msg: MessageObject, index: number) => (
-            <Message key={index} message={msg} />
-          ))}
-
-          {/* Spinner that executes while the agent is running */}
-          {applicationStatusStore.isLoading && (
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "center",
-                margin: "16px 0",
-              }}
-            >
-              <Loader2 size={32} className={styles.chatLoadingSpinner} />
-            </div>
-          )}
+    <div className={styles.chat}>
+      <div className={styles.transcriptWrap}>
+        <div className={styles.transcript} ref={transcriptRef} onScroll={onScroll}>
+          <div className={styles.transcriptContent} ref={contentRef}>
+            {chatMessages.map((message) => (
+              <Message key={message.messageId} message={message} />
+            ))}
+            {isLoading && (
+              <div className={styles.thinking} role="status" aria-label="Thinking">
+                <span />
+                <span />
+                <span />
+              </div>
+            )}
+          </div>
         </div>
-
-        <TextInput onSend={(text) => chatHook.sendMessageToAgent(getTextMessage(text, true))} />
+        {!atEnd && (
+          <button type="button" className={styles.jumpButton} onClick={jumpToEnd}>
+            Jump to latest
+          </button>
+        )}
       </div>
-    </>
+      <Composer />
+    </div>
   );
 };

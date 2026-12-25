@@ -30,6 +30,9 @@ const getReadableErrorMessage = (error: unknown) => (error instanceof Error ? er
 // is a note rather than an error with a "Retry" button.
 export const CANCELLED_NOTICE = "Stopped: the extension was stopped or reloaded before the answer was complete.";
 
+// Shown when the user stopped the run.
+export const STOPPED_NOTICE = "Stopped";
+
 const useChatService = () => {
   const { log } = useLog("useChatService");
   const applicationStatusStore = useApplicationStatusStore();
@@ -38,114 +41,114 @@ const useChatService = () => {
     applicationStatusStore.addMessage(message);
   };
 
-  const sendMessageToAgent = (message: MessageObject) => {
-    try {
-      // A fresh user action supersedes any earlier failure: drop stale error
-      // messages (and their "Retry" buttons) before running the new query.
-      applicationStatusStore.removeErrorMessages();
-      applicationStatusStore.setLoading(true);
-      log.debug("Send message to agent: ", message);
+  // A fresh user action supersedes any earlier failure: its error message, with
+  // the "Retry" button, goes.
+  const startRun = (work: (signal: AbortSignal) => Promise<void>) => {
+    applicationStatusStore.removeErrorMessages();
+    void applicationStatusStore.performRun(work);
+  };
 
-      if (message.sent) {
-        if (MessageType.EXPLAIN === message.type) {
-          _sendMessage(message);
-          analyzeEvent(message).finally(() => applicationStatusStore.setLoading(false));
-        } else if (applicationStatusStore.isConversationInterrupted) {
-          log.debug("Conversation is interrupted, resuming...");
-          // Do not display the resume answer (e.g. "yes"/"no") as a user message:
-          // the user picked it from the approval buttons, they did not type it.
-          const interrupt = applicationStatusStore.chatMessages?.findLast(({ type }) => type === MessageType.INTERRUPT);
-          answerApproval(message.text, interrupt?.approvalId).finally(() => {
-            applicationStatusStore.setLoading(false);
-          });
-        } else {
-          _sendMessage(message);
-          // Compact the session first when the next prompt would approach the
-          // model's input token limit, then send (seeding the summary into the
-          // prompt so the conversation context is not lost).
-          (async () => {
-            const summary = await _maybeCompactBeforeSend(message.text);
-            await runAgent({ kind: "message", text: message.text, summary }, { kind: "message", text: message.text });
-          })().finally(() => applicationStatusStore.setLoading(false));
-        }
-      } else {
-        log.error("You cannot call sendMessageToAgent with 'sent: false'");
-      }
-    } catch {
-      applicationStatusStore.setLoading(false);
+  // A new prompt denies in main an approval that still waits.
+  const denyPendingApproval = () => {
+    const { pendingApproval } = applicationStatusStore;
+    if (pendingApproval) {
+      applicationStatusStore.changeInterruptStatus(pendingApproval.messageId, false);
     }
+  };
+
+  const sendMessageToAgent = (message: MessageObject) => {
+    log.debug("Send message to agent: ", message);
+    if (message.type === MessageType.EXPLAIN) {
+      _sendMessage(message);
+      startRun((signal) => analyzeEvent(message, signal));
+      return;
+    }
+    denyPendingApproval();
+    _sendMessage(message);
+    startRun(async (signal) => {
+      await _maybeCompactBeforeSend(message.text, signal);
+      if (!signal.aborted) {
+        await runAgent({ kind: "message", text: message.text }, { kind: "message", text: message.text }, signal);
+      }
+    });
   };
 
   // Estimate the next prompt's input tokens from the previous response and the
   // new message, and compact the session first when that reaches the threshold
-  // (90%) of the selected model's max input tokens. Returns the summary to seed
-  // into the next prompt, or null when no compaction was needed or possible.
-  const _maybeCompactBeforeSend = async (text: string): Promise<string | null> => {
+  // (90%) of the selected model's max input tokens.
+  const _maybeCompactBeforeSend = async (text: string, signal: AbortSignal): Promise<void> => {
     const estimate = estimateNextPromptTokens(applicationStatusStore.lastInputTokens, approximateTokenCount(text));
     if (!shouldCompactSession(estimate, applicationStatusStore.getMaxInputTokens())) {
-      return null;
+      return;
     }
     log.debug("Next prompt approaches the input token limit, compacting session first");
-    return applicationStatusStore.compactSession();
+    try {
+      await applicationStatusStore.compactSession(true, signal);
+      _sendMessage(getNoticeMessage("Conversation compacted automatically to save context"));
+    } catch (error) {
+      if (!signal.aborted) {
+        log.error("Failed to compact session: ", error);
+      }
+    }
   };
 
-  // Re-run the query behind an error message, then drop that message so its
-  // "Retry" button disappears from the transcript. The original user prompt is
-  // already in the history, so retrying must not re-add it.
-  const retry = (errorMessage: MessageObject) => {
-    const retryContext = errorMessage.retryContext;
-    applicationStatusStore.removeMessage(errorMessage.messageId);
+  /** Compacts the conversation because the user asked for it. */
+  const compact = () =>
+    startRun(async (signal) => {
+      try {
+        await applicationStatusStore.compactSession(false, signal);
+        _sendMessage(getNoticeMessage("Conversation compacted manually"));
+      } catch (error) {
+        if (!signal.aborted) {
+          log.error("Failed to compact session: ", error);
+          _sendMessage(getErrorMessage(`Could not compact the conversation: ${getReadableErrorMessage(error)}`));
+        }
+      }
+    });
+
+  /** Stops the run in progress, or denies the approval that waits, without an answer of the agent. */
+  const stop = () => {
+    applicationStatusStore.stopRun();
+    denyPendingApproval();
+    _sendMessage(getNoticeMessage(STOPPED_NOTICE));
+  };
+
+  // Re-run the query behind an error message, which goes with its "Retry"
+  // button. The original user prompt is already in the history, so retrying must
+  // not re-add it.
+  const retry = ({ retryContext }: MessageObject) => {
     if (!retryContext) {
       return;
     }
-
-    applicationStatusStore.setLoading(true);
-    if (retryContext.kind === "explain") {
-      analyzeEvent(getExplainMessage(retryContext.text)).finally(() => applicationStatusStore.setLoading(false));
-    } else if (retryContext.kind === "resume") {
-      answerApproval(retryContext.text, retryContext.approvalId).finally(() =>
-        applicationStatusStore.setLoading(false),
-      );
-    } else {
-      runAgent({ kind: "message", text: retryContext.text }, retryContext).finally(() =>
-        applicationStatusStore.setLoading(false),
-      );
-    }
+    const { kind, text, approvalId } = retryContext;
+    startRun((signal) => {
+      if (kind === "explain") return analyzeEvent(getExplainMessage(text), signal);
+      if (kind === "resume") return answerApproval(text, approvalId, signal);
+      return runAgent({ kind, text }, retryContext, signal);
+    });
   };
 
-  // Resume a paused run with the answer picked from an interrupt's approval
-  // buttons ("yes"/"no"). The answer is never added to the transcript: it was
-  // not typed by the user, and the approval/rejection is already conveyed by the
-  // interrupt's status icon. Resuming through this dedicated path (instead of
-  // sendMessageToAgent) makes that independent of the transient
-  // `isConversationInterrupted` flag, which is not restored after an app restart
-  // even though the pending interrupt itself is.
-  const resumeInterrupt = (option: string, approvalId?: string) => {
-    try {
-      // A fresh user action supersedes any earlier failure: drop stale error
-      // messages (and their "Retry" buttons) before resuming the run.
-      applicationStatusStore.removeErrorMessages();
-      applicationStatusStore.setLoading(true);
-      log.debug("Resuming interrupted conversation with answer: ", option);
-      answerApproval(option, approvalId).finally(() => {
-        applicationStatusStore.setLoading(false);
-      });
-    } catch {
-      applicationStatusStore.setLoading(false);
-    }
-  };
+  // Resume a paused run with the answer picked on the approval card
+  // ("yes"/"no"). The answer is not added to the transcript, where the card
+  // shows it.
+  const resumeInterrupt = (option: string, approvalId?: string) =>
+    startRun((signal) => answerApproval(option, approvalId, signal));
 
   const changeInterruptStatus = (id: string, status: boolean) => {
     applicationStatusStore.changeInterruptStatus(id, status);
   };
 
-  const analyzeEvent = async (lastMessage: MessageObject) => {
+  const analyzeEvent = async (lastMessage: MessageObject, signal: AbortSignal) => {
     try {
-      const events = streamFromBridge<ExplainEvent>(BridgeRoute.explain, {
-        clusterId: applicationStatusStore.clusterId,
-        text: lastMessage.text,
-      });
+      const events = streamFromBridge<ExplainEvent>(
+        BridgeRoute.explain,
+        { clusterId: applicationStatusStore.clusterId, text: lastMessage.text },
+        signal,
+      );
       for await (const event of events) {
+        if (signal.aborted) {
+          return;
+        }
         if (event.type === "text") {
           applicationStatusStore.updateLastMessage(event.text);
         } else if (event.type === "error") {
@@ -156,6 +159,9 @@ const useChatService = () => {
         }
       }
     } catch (error) {
+      if (signal.aborted) {
+        return;
+      }
       log.error("Error in AI analysis: ", error);
       _sendMessage(
         getErrorMessage(`Error in AI analysis: ${getReadableErrorMessage(error)}`, {
@@ -168,21 +174,27 @@ const useChatService = () => {
 
   // Answers one approval of the conversation. A message stored without the name
   // of its approval has none left in main, which refuses the answer.
-  const answerApproval = (answer: string, approvalId = "unknown") =>
-    runAgent({ kind: "resume", answer, approvalId }, { kind: "resume", text: answer, approvalId });
+  const answerApproval = (answer: string, approvalId = "unknown", signal: AbortSignal): Promise<void> =>
+    runAgent({ kind: "resume", answer, approvalId }, { kind: "resume", text: answer, approvalId }, signal);
 
-  const runAgent = async (input: AgentRunInput, retryContext: RetryContext) => {
+  const runAgent = async (input: AgentRunInput, retryContext: RetryContext, signal: AbortSignal) => {
     try {
-      const events = streamFromBridge<AgentRunEvent>(BridgeRoute.run, {
-        clusterId: applicationStatusStore.clusterId,
-        conversationId: applicationStatusStore.conversationId,
-        input,
-        namespaces: getNamespaceView(),
-      });
-      let endedWithInterrupt = false;
+      const events = streamFromBridge<AgentRunEvent>(
+        BridgeRoute.run,
+        {
+          clusterId: applicationStatusStore.clusterId,
+          conversationId: applicationStatusStore.conversationId,
+          input,
+          namespaces: getNamespaceView(),
+        },
+        signal,
+      );
       let autoApprovedId: string | undefined;
       let cancelled = false;
       for await (const event of events) {
+        if (signal.aborted) {
+          return;
+        }
         switch (event.type) {
           case "text":
             applicationStatusStore.updateLastMessage(event.text);
@@ -216,8 +228,6 @@ const useChatService = () => {
               interruptMessage.approved = true;
               interruptMessage.automatic = true;
               autoApprovedId = event.value.approvalId;
-            } else {
-              endedWithInterrupt = true;
             }
             _sendMessage(interruptMessage);
             break;
@@ -228,7 +238,6 @@ const useChatService = () => {
               // next message is a new prompt, and a retry of this answer would
               // be refused the same way, so the error offers none.
               log.warn("No pending approval to answer, the next message is a new prompt");
-              applicationStatusStore.setConversationInterrupted(false);
               _sendMessage(getErrorMessage(`Error while running Freelens Agent: ${event.error.message}`));
               return;
             }
@@ -242,14 +251,16 @@ const useChatService = () => {
             break;
         }
       }
-      applicationStatusStore.setConversationInterrupted(endedWithInterrupt);
       if (cancelled) {
         log.info("Freelens Agent stopped: the extension stopped");
         _sendMessage(getNoticeMessage(CANCELLED_NOTICE));
       } else if (autoApprovedId) {
-        await answerApproval("yes", autoApprovedId);
+        await answerApproval("yes", autoApprovedId, signal);
       }
     } catch (error) {
+      if (signal.aborted) {
+        return;
+      }
       log.error("Error while running Freelens Agent: ", error);
 
       _sendMessage(
@@ -258,7 +269,7 @@ const useChatService = () => {
     }
   };
 
-  return { sendMessageToAgent, resumeInterrupt, changeInterruptStatus, retry };
+  return { sendMessageToAgent, resumeInterrupt, changeInterruptStatus, retry, compact, stop };
 };
 
 export default useChatService;

@@ -114,7 +114,7 @@ describe.skipIf(!(await appReady({ cluster: true })))("chat and menu items", () 
 
     const tools = await showTools(frame);
 
-    await tools.getByText(/^freelens_resources - /).waitFor();
+    await tools.getByText("freelens_resources", { exact: true }).waitFor();
     await hideTools(frame);
   });
 

@@ -81,3 +81,24 @@ export const scriptedModel = (
       ]),
     }),
   });
+
+/**
+ * A model whose answer starts with "It starts" and does not end until the call is
+ * aborted, unless the script returns the parts of another one.
+ */
+export const endlessModel = (script: (prompt: LanguageModelV4Prompt) => LanguageModelV4StreamPart[] | undefined) =>
+  new MockLanguageModelV4({
+    doStream: async ({ prompt, abortSignal }) => ({
+      stream: new ReadableStream<LanguageModelV4StreamPart>({
+        start: (controller) => {
+          controller.enqueue({ type: "stream-start", warnings: [] });
+          const parts = script(prompt);
+          for (const part of parts ? [...parts, finishPart("stop")] : textParts("It starts").slice(0, 2)) {
+            controller.enqueue(part);
+          }
+          if (parts) controller.close();
+          else abortSignal?.addEventListener("abort", () => controller.error(abortSignal.reason));
+        },
+      }),
+    }),
+  });

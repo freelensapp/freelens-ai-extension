@@ -239,9 +239,6 @@ importers:
       loglevel:
         specifier: ^1.9.2
         version: 1.9.2
-      lucide-react:
-        specifier: ^1.63.0
-        version: 1.63.0(@types/react@19.3.4)(react@19.3.1)
       mobx:
         specifier: 7.1.8
         version: 7.1.8
@@ -1556,15 +1553,6 @@ packages:
   lru-cache@11.6.3:
     resolution: {integrity: sha512-bRx0MIfLd1NVOLmgnbTRw81pAj6UkXquFg2M3n6e2f8Bsw2C3Woh0gNMIgYdeZ8pbiPCEGAMBC1iy1FOjVLosg==}
     engines: {node: 20 || >=22}
-
-  lucide-react@1.63.0:
-    resolution: {integrity: sha512-GkBfQG+FUJ41x6y3/lNXiOziVU0Rcqqq0TCzhHS8avsFXHZmOdmfBqsVTvHSaVmbI+wbdGkxHRmhYWhD3N4/yA==}
-    peerDependencies:
-      '@types/react': '*'
-      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
 
   lz-string@1.5.0:
     resolution: {integrity: sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==}
@@ -3437,12 +3425,6 @@ snapshots:
       js-tokens: 4.0.0
 
   lru-cache@11.6.3: {}
-
-  lucide-react@1.63.0(@types/react@19.3.4)(react@19.3.1):
-    dependencies:
-      react: 19.3.1
-    optionalDependencies:
-      '@types/react': 19.3.4
 
   lz-string@1.5.0: {}
 

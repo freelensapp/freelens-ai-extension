@@ -6,7 +6,7 @@ import { approximateTokenCount } from "../../common/provider/token-estimate";
 
 import type { ModelMessage, ToolApprovalResponse, ToolContent } from "ai";
 
-import type { AgentRunInput, ApprovalRequest } from "../../common/bridge/protocol";
+import type { ApprovalRequest } from "../../common/bridge/protocol";
 import type { HistoryMessageLike } from "../../common/service/session-compaction";
 
 // The number of user turns kept in the stored conversation; an older turn,
@@ -221,17 +221,11 @@ export const trimHistory = (messages: readonly ModelMessage[], turns = HISTORY_T
   return [...messages];
 };
 
-/**
- * The user messages of a prompt. When the session was just compacted, the
- * summary comes first, so the agent keeps the earlier context although the
- * stored conversation was replaced.
- */
-export const promptMessages = (input: Extract<AgentRunInput, { kind: "message" }>): ModelMessage[] => [
-  ...(input.summary
-    ? [{ role: "user" as const, content: `Summary of the earlier (compacted) conversation:\n${input.summary}` }]
-    : []),
-  { role: "user", content: input.text },
-];
+/** What takes the place of a compacted conversation. */
+export const summaryMessage = (summary: string): ModelMessage => ({
+  role: "user",
+  content: `Summary of the earlier (compacted) conversation:\n${summary}`,
+});
 
 // The text of a part that the next request re-sends: the text, the input of a
 // tool call and the output of a tool result. Reasoning is left out.

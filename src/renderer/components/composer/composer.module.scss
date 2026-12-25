@@ -1,0 +1,163 @@
+.shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0 1rem 0.4rem;
+}
+
+.chip {
+  padding: 0.3em 0.8em;
+  cursor: pointer;
+  border: 1px solid var(--borderColor);
+  border-radius: 999px;
+  background: var(--mainBackground);
+  color: inherit;
+  font: inherit;
+  font-size: 0.85em;
+
+  &:hover {
+    background: var(--layoutTabsBackground);
+  }
+
+  &[aria-pressed="true"] {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
+  }
+}
+
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0 1rem 1rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--borderColor);
+  border-radius: 12px;
+  background: var(--mainBackground);
+}
+
+.text {
+  position: relative;
+  display: flex;
+}
+
+.input {
+  flex: 1 1 auto;
+  resize: none;
+  padding: 0.3em 0.4em;
+  border: none;
+  background: transparent;
+  color: var(--textColorPrimary);
+  font-family: inherit;
+  line-height: 1.4;
+
+  &:focus {
+    outline: none;
+  }
+
+  &::placeholder {
+    color: var(--textColorSecondary);
+  }
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.left {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+
+  > * {
+    flex: none;
+  }
+
+  // In a narrow window a long model name gives way, not the controls around it.
+  > .badge {
+    flex: 0 1 auto;
+  }
+}
+
+.badge {
+  min-width: 3em;
+  max-width: 20em;
+  padding: 0.15em 0.6em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 1px solid var(--borderColor);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8em;
+  opacity: 0.7;
+
+  &:hover {
+    opacity: 1;
+  }
+}
+
+.right {
+  display: flex;
+  // Gives way before the badge on the left does, down to the size of its other
+  // controls and a short filter.
+  flex: 0 1000 auto;
+  min-width: 14.75rem;
+  align-items: center;
+  gap: 0.5rem;
+
+  > * {
+    flex: none;
+  }
+
+  > .namespaces {
+    flex: 0 1 auto;
+  }
+}
+
+// The namespace filter of the host, in the size of the controls next to it.
+.namespaces {
+  width: 13rem;
+  min-width: 6rem;
+  font-size: 0.8em;
+
+  :global(.Select) {
+    min-width: 0;
+  }
+
+  // As high as the permission mode next to it: the host draws the border of 1px
+  // outside, as a shadow.
+  :global(.Select__control) {
+    height: calc(1.7rem - 2px);
+  }
+
+  :global(.Select__indicator) {
+    padding: 0 0.2em;
+  }
+}
+
+.send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2em;
+  height: 2em;
+  padding: 0;
+  cursor: pointer;
+  border: none;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--textColorPrimaryAccent, #fff);
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}

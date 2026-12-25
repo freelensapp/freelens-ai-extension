@@ -75,8 +75,8 @@ const request = async ({ method, path, query, body, signal }: BridgeRequest) => 
 export const getFromBridge = async <T>(path: BridgeRoutePath, query?: Record<string, string>): Promise<T> =>
   (await (await request({ method: "GET", path, query })).json()) as T;
 
-export const postToBridge = async <T>(path: BridgeRoutePath, body: unknown): Promise<T> =>
-  (await (await request({ method: "POST", path, body })).json()) as T;
+export const postToBridge = async <T>(path: BridgeRoutePath, body: unknown, signal?: AbortSignal): Promise<T> =>
+  (await (await request({ method: "POST", path, body, signal })).json()) as T;
 
 /**
  * Starts a streamed request and yields its events as they arrive. Stopping the
