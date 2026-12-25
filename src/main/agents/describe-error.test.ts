@@ -29,6 +29,15 @@ describe("describeAgentError", () => {
     );
   });
 
+  it.each([
+    [503, "This model is currently experiencing high demand. Please try again later."],
+    [529, "Overloaded"],
+  ])("does not blame the base URL when a provider answers with %i under load", (statusCode, text) => {
+    expect(describeAgentError(Object.assign(new Error(text), { statusCode }), BASE_URL)).toBe(
+      `The AI endpoint ${BASE_URL} is overloaded or limits your requests. Please retry in a few seconds. Original error: ${text}`,
+    );
+  });
+
   it("keeps any other message as it is", () => {
     expect(describeAgentError(new Error("No model selected."), BASE_URL)).toBe("No model selected.");
     expect(describeAgentError("plain", BASE_URL)).toBe("plain");

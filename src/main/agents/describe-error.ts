@@ -1,11 +1,15 @@
 // Turns an error of a run or of Explain into the message the chat shows. Pure,
 // so it is unit-tested without the host.
 
+// What a provider under load says, whatever the status: Google answers with a 503 and
+// Anthropic with a 529, and neither is about the base URL.
+const saysOverloaded = (message: string) => message.includes("high demand") || message.includes("overloaded");
+
 const isTransientOverload = (message: string) =>
+  saysOverloaded(message) ||
   message.includes("failed to parse stream") ||
   message.includes("503") ||
   message.includes("unavailable") ||
-  message.includes("high demand") ||
   message.includes("429") ||
   message.includes("too many requests");
 
@@ -55,7 +59,7 @@ export const describeAgentError = (cause: unknown, baseUrl: string): string => {
     return `Could not reach the AI endpoint ${baseUrl}. Check the base URL, your network connection, and that the endpoint is reachable. Original error: ${error.message}`;
   }
 
-  if (typeof errorStatus === "number" && errorStatus >= 500) {
+  if (typeof errorStatus === "number" && errorStatus >= 500 && !saysOverloaded(message)) {
     return `The AI endpoint ${baseUrl} answered with a server error. Check that the endpoint is running and the base URL is correct. Original error: ${error.message}`;
   }
 
