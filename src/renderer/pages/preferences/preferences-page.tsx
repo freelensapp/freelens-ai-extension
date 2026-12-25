@@ -1,8 +1,10 @@
 import { Renderer } from "@freelensapp/extensions";
 import * as MobxReact from "mobx-react";
 import * as React from "react";
+import { basePromptToStore, DEFAULT_BASE_PROMPT } from "../../../common/agent/base-prompt";
 import { AIProviders, DEFAULT_MODELS, PROVIDER_LABELS } from "../../../common/provider/ai-models";
 import { addModel, removeModelAt, resolveSelectedModel } from "../../../common/provider/model-list";
+import { TextEditor } from "../../components/text-editor/text-editor";
 import { ApiKeyField } from "./api-key-field";
 import styles from "./preferences-page.module.scss";
 
@@ -26,15 +28,19 @@ interface DraftFieldProps {
  * to the end mid-typing. Instead the draft updates locally while editing and the
  * `commit` callback fires once when the field loses focus. A focus guard keeps
  * external store updates from clobbering an in-progress edit, and any pending
- * draft is flushed on unmount so the last edit is never lost.
+ * draft is flushed on unmount so the last edit is never lost. After a commit the
+ * field shows what `read` gives, which can differ from what was typed.
  */
-function useStoreValueOnBlur(value: string, commit: (next: string) => void): DraftFieldProps {
+function useStoreValueOnBlur(read: () => string, commit: (next: string) => void): DraftFieldProps {
+  const value = read();
   const [draft, setDraft] = useState<string>(value);
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const valueRef = useRef(value);
   valueRef.current = value;
   const focusedRef = useRef(false);
+  const readRef = useRef(read);
+  readRef.current = read;
   const commitRef = useRef(commit);
   commitRef.current = commit;
 
@@ -58,7 +64,10 @@ function useStoreValueOnBlur(value: string, commit: (next: string) => void): Dra
   }, []);
   const onBlur = useCallback(() => {
     focusedRef.current = false;
-    if (draftRef.current !== valueRef.current) commitRef.current(draftRef.current);
+    if (draftRef.current === valueRef.current) return;
+    commitRef.current(draftRef.current);
+    // The commit may leave the stored value as it was, and then no effect runs.
+    setDraft(readRef.current());
   }, []);
 
   return { value: draft, onChange, onFocus, onBlur };
@@ -89,23 +98,30 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
   const [newModelName, setNewModelName] = useState<string>("");
 
   const customAgentRulesField = useStoreValueOnBlur(
-    preferencesStore.customAgentRules,
+    () => preferencesStore.customAgentRules,
     (next) => (preferencesStore.customAgentRules = next),
   );
+  const basePromptField = useStoreValueOnBlur(
+    () => preferencesStore.basePrompt || DEFAULT_BASE_PROMPT,
+    (next) => (preferencesStore.basePrompt = basePromptToStore(next)),
+  );
   const mcpConfigurationField = useStoreValueOnBlur(
-    preferencesStore.mcpConfiguration,
+    () => preferencesStore.mcpConfiguration,
     (next) => void preferencesStore.updateMcpConfiguration(next),
   );
 
   const promptShortcutsField = useStoreValueOnBlur(
-    preferencesStore.promptShortcuts,
+    () => preferencesStore.promptShortcuts,
     (next) => (preferencesStore.promptShortcuts = next),
   );
   // On blur, since "0." on the way to "0.5" is not a number to save.
-  const sessionCostLimitField = useStoreValueOnBlur(String(preferencesStore.sessionCostLimit), (next) => {
-    const parsed = Number.parseFloat(next);
-    preferencesStore.sessionCostLimit = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-  });
+  const sessionCostLimitField = useStoreValueOnBlur(
+    () => String(preferencesStore.sessionCostLimit),
+    (next) => {
+      const parsed = Number.parseFloat(next);
+      preferencesStore.sessionCostLimit = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    },
+  );
 
   const handleAddModel = () => {
     // `addModel` trims the name and ignores empty/duplicate entries.
@@ -209,13 +225,12 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
         A JSON array of {'{ "title", "prompt" }'}, shown as buttons above the prompt. A click puts the prompt into the
         field.
       </div>
-      <textarea
-        className={`${styles.textarea} ${styles.promptShortcuts}`}
-        aria-label="Your ready questions"
-        value={promptShortcutsField.value}
-        onChange={(e) => promptShortcutsField.onChange(e.target.value)}
-        onFocus={promptShortcutsField.onFocus}
-        onBlur={promptShortcutsField.onBlur}
+      <TextEditor
+        id="ready-questions"
+        label="Your ready questions"
+        language="json"
+        height={100}
+        {...promptShortcutsField}
       />
       <div className={styles.label}>Keep the built-in questions during a chat</div>
       <div className={styles.hint}>
@@ -230,19 +245,43 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
 
       <HorizontalLine />
 
-      <div className={styles.sectionTitle}>Agent rules</div>
+      <div className={styles.sectionTitle}>Agent prompt</div>
       <div className={styles.sectionHint}>
-        Extra rules appended to the agent system message at the start of every session. Use them to set your own
-        conventions, preferences, or constraints. Leave empty to use the built-in rules only.
+        The instructions of the agent, from your next message on. With MCP enabled, the agent gets none of them.
       </div>
-      <textarea
-        className={`${styles.textarea} ${styles.agentRules}`}
+      <div className={styles.label}>Custom agent rules</div>
+      <div className={styles.hint}>
+        Extra rules added after the base prompt. Use them to set your own conventions, preferences, or constraints.
+      </div>
+      <TextEditor
+        id="rules"
+        label="Custom agent rules"
+        language="plaintext"
+        height={150}
         placeholder="e.g. Always answer in English. Prefer kubectl examples over Helm."
-        value={customAgentRulesField.value}
-        onChange={(e) => customAgentRulesField.onChange(e.target.value)}
-        onFocus={customAgentRulesField.onFocus}
-        onBlur={customAgentRulesField.onBlur}
+        {...customAgentRulesField}
       />
+      <div className={styles.label}>Change the base prompt</div>
+      <div className={styles.hint}>
+        The base prompt tells the agent its role and how to use the tools. A changed one is not updated with the
+        extension; for instructions of your own, the custom agent rules are the better place.
+      </div>
+      <Switch
+        className={styles.switch}
+        label="Change the base prompt"
+        checked={preferencesStore.basePromptEnabled}
+        onChange={(checked: boolean) => (preferencesStore.basePromptEnabled = checked)}
+      />
+      {preferencesStore.basePromptEnabled && (
+        <>
+          <div className={styles.label}>Base prompt</div>
+          <div className={styles.hint}>
+            Clear it to return to the default. It only guides the agent: what needs your approval is decided by the
+            permission mode of the chat and the preferences below.
+          </div>
+          <TextEditor id="base-prompt" label="Base prompt" language="plaintext" height={300} {...basePromptField} />
+        </>
+      )}
 
       <HorizontalLine />
       <div>
@@ -259,13 +298,13 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
             Saved in clear text in the preferences file of the extension, tokens in &quot;env&quot; and
             &quot;headers&quot; included.
           </div>
-          <textarea
-            className={`${styles.textarea} ${styles.mcpConfiguration}`}
+          <TextEditor
+            id="mcp"
+            label="MCP JSON Configuration"
+            language="json"
+            height={250}
             placeholder="Paste or edit your MCP JSON configuration here"
-            value={mcpConfigurationField.value}
-            onChange={(e) => mcpConfigurationField.onChange(e.target.value)}
-            onFocus={mcpConfigurationField.onFocus}
-            onBlur={mcpConfigurationField.onBlur}
+            {...mcpConfigurationField}
           />
         </div>
       </div>

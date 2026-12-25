@@ -16,9 +16,5 @@ declare const classNames: {
   readonly resetModels: "resetModels";
   readonly mcpEnabledLabel: "mcpEnabledLabel";
   readonly mcpConfigurationLabel: "mcpConfigurationLabel";
-  readonly textarea: "textarea";
-  readonly promptShortcuts: "promptShortcuts";
-  readonly agentRules: "agentRules";
-  readonly mcpConfiguration: "mcpConfiguration";
 };
 export = classNames;

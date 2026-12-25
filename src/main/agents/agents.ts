@@ -13,8 +13,7 @@
 
 import { isStepCount, type LanguageModel, type ModelMessage, ToolLoopAgent, type ToolSet } from "ai";
 import { stringify as stringifyYaml } from "yaml";
-import { withCustomAgentRules } from "../provider/agent-rules-provider";
-import { AGENT_PROMPT_TEMPLATE } from "../provider/prompt-template-provider";
+import { agentInstructions } from "../provider/agent-rules-provider";
 import { describeToolCall } from "./tools/approval-request";
 import { buildKubernetesTools, type KubernetesToolsOptions, requiresApproval } from "./tools/kubernetes-tools";
 
@@ -53,7 +52,7 @@ export const buildFreelensAgent = (model: LanguageModel, options: KubernetesTool
   const tools = buildKubernetesTools(options);
   const agent = new ToolLoopAgent({
     model,
-    instructions: withCustomAgentRules(AGENT_PROMPT_TEMPLATE),
+    instructions: agentInstructions(),
     tools,
     // Evaluated again by the AI SDK when an approval is answered.
     toolApproval: ({ toolCall }) =>

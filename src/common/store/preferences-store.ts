@@ -32,6 +32,8 @@ export interface PreferencesModel {
   podLogsRequireApproval: boolean;
   podLogsTailLines: number;
   customAgentRules: string;
+  basePromptEnabled: boolean;
+  basePrompt: string;
   yoloModeEnabled: boolean;
   sessionCostLimit: number;
   promptShortcuts: string;
@@ -75,6 +77,11 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
   podLogsTailLines: number = DEFAULT_POD_LOGS_TAIL_LINES;
   // User-provided extra agent rules appended to every agent's system message.
   customAgentRules: string = "";
+  // Whether the agent gets `basePrompt` instead of the default, and the preferences show it.
+  basePromptEnabled: boolean = false;
+  // The user's own base prompt, empty for the default (src/common/agent/base-prompt.ts).
+  // Kept, but not used, while `basePromptEnabled` is off.
+  basePrompt: string = "";
   // Whether the chat offers the permission mode that never asks.
   yoloModeEnabled: boolean = false;
   // The cost of one conversation, in US dollars, at which the cost ring of the
@@ -110,6 +117,8 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
         podLogsRequireApproval: true,
         podLogsTailLines: DEFAULT_POD_LOGS_TAIL_LINES,
         customAgentRules: "",
+        basePromptEnabled: false,
+        basePrompt: "",
         yoloModeEnabled: false,
         sessionCostLimit: DEFAULT_SESSION_COST_LIMIT,
         promptShortcuts: "[]",
@@ -149,6 +158,8 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
       podLogsRequireApproval: observable,
       podLogsTailLines: observable,
       customAgentRules: observable,
+      basePromptEnabled: observable,
+      basePrompt: observable,
       yoloModeEnabled: observable,
       sessionCostLimit: observable,
       promptShortcuts: observable,
@@ -183,6 +194,8 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
         ? preferencesModel.podLogsTailLines
         : DEFAULT_POD_LOGS_TAIL_LINES;
     this.customAgentRules = preferencesModel.customAgentRules ?? "";
+    this.basePromptEnabled = preferencesModel.basePromptEnabled ?? false;
+    this.basePrompt = preferencesModel.basePrompt ?? "";
     this.yoloModeEnabled = preferencesModel.yoloModeEnabled ?? false;
     this.sessionCostLimit = preferencesModel.sessionCostLimit ?? DEFAULT_SESSION_COST_LIMIT;
     this.promptShortcuts = preferencesModel.promptShortcuts ?? "[]";
@@ -216,6 +229,8 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
       podLogsRequireApproval: this.podLogsRequireApproval,
       podLogsTailLines: this.podLogsTailLines,
       customAgentRules: this.customAgentRules,
+      basePromptEnabled: this.basePromptEnabled,
+      basePrompt: this.basePrompt,
       yoloModeEnabled: this.yoloModeEnabled,
       sessionCostLimit: this.sessionCostLimit,
       promptShortcuts: this.promptShortcuts,

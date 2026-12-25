@@ -171,7 +171,8 @@ export const Main = {
 };
 
 // Plain DOM stand-ins for the host components the views render, with the props
-// the views pass. The editor shows its value as text, so a test can find it.
+// the views pass. The editor shows its value as text, so a test can find it, and
+// one that can be edited is a text area.
 interface ButtonProps {
   label?: string;
   className?: string;
@@ -183,7 +184,20 @@ function Button({ label, className, disabled, onClick }: ButtonProps) {
   return React.createElement("button", { type: "button", className, disabled, onClick }, label);
 }
 
-function MonacoEditor({ value }: { value: string }) {
+interface MonacoEditorProps {
+  value: string;
+  onChange?: (value: string) => void;
+  options?: { ariaLabel?: string };
+}
+
+function MonacoEditor({ value, onChange, options }: MonacoEditorProps) {
+  if (onChange) {
+    return React.createElement("textarea", {
+      "aria-label": options?.ariaLabel,
+      value,
+      onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => onChange(event.target.value),
+    });
+  }
   return React.createElement("pre", { "data-testid": "monaco-editor" }, value);
 }
 

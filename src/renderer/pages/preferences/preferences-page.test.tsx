@@ -2,6 +2,7 @@
 
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_BASE_PROMPT } from "../../../common/agent/base-prompt";
 import { AIProviders, PROVIDER_LABELS } from "../../../common/provider/ai-models";
 import { PreferencesStore } from "../../../common/store";
 import { PreferencesPage } from "./preferences-page";
@@ -62,16 +63,53 @@ describe("PreferencesPage", () => {
     expect(screen.getByText(/Saved in clear text in the preferences file/)).toBeDefined();
   });
 
-  it("styles the text areas with its stylesheet, not inline", () => {
+  it("saves a text of several lines once its editor is left", () => {
     render(<PreferencesPage extension={extension} />);
+    const rules = screen.getByRole("textbox", { name: "Custom agent rules" });
 
-    const textareas = screen.getAllByRole("textbox").filter((element) => element.tagName === "TEXTAREA");
-    expect(textareas).toHaveLength(3);
-    for (const textarea of textareas) {
-      expect(textarea.getAttribute("style")).toBeNull();
-      expect(textarea.className).not.toBe("");
-    }
+    fireEvent.focus(rules);
+    fireEvent.change(rules, { target: { value: "Be brief." } });
+    // As when the search of the editor opens.
+    fireEvent.blur(rules, { relatedTarget: rules });
+    expect(store().customAgentRules).toBe("");
+    fireEvent.blur(rules);
+    expect(store().customAgentRules).toBe("Be brief.");
     expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it("saves a text whose editor was not left before the page closed", () => {
+    const { unmount } = render(<PreferencesPage extension={extension} />);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "MCP JSON Configuration" }), { target: { value: "{}" } });
+    unmount();
+
+    expect(store().mcpConfiguration).toBe("{}");
+  });
+
+  it("shows the base prompt to edit once it is turned on, and the default again when it is cleared", () => {
+    render(<PreferencesPage extension={extension} />);
+    const editor = () => screen.queryByRole("textbox", { name: "Base prompt" }) as HTMLTextAreaElement;
+    const edit = (value: string) => {
+      fireEvent.focus(editor());
+      fireEvent.change(editor(), { target: { value } });
+      fireEvent.blur(editor());
+    };
+
+    expect(editor()).toBeNull();
+    fireEvent.click(switchOf("Change the base prompt"));
+    expect(store().toJSON().basePromptEnabled).toBe(true);
+    expect(editor().value).toBe(DEFAULT_BASE_PROMPT);
+
+    edit("You only read.");
+    expect(store().toJSON().basePrompt).toBe("You only read.");
+
+    edit("");
+    expect(store().basePrompt).toBe("");
+    expect(editor().value).toBe(DEFAULT_BASE_PROMPT);
+
+    // The stored value does not change this time.
+    edit(" ");
+    expect(editor().value).toBe(DEFAULT_BASE_PROMPT);
   });
 
   it("sets the reasoning effort from the option picked, and back to the default when cleared", () => {
