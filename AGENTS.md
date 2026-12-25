@@ -1051,22 +1051,27 @@ main never gives the API key out and the renderer never talks to the model
 endpoint. The rest is in `src/main/provider/`:
 
 - `model-capabilities.ts` — name heuristics (regex) deciding model behavior.
-  Add new model families here rather than hardcoding ids. Reasoning models
-  (`o<n>`, `gpt-5.x`, `gpt-6.x`) take a reasoning effort and reject
-  `temperature`. `requiresResponsesApi` names the models that take tools only
+  Add new model families here rather than hardcoding ids. The reasoning models
+  of OpenAI (`o<n>`, `gpt-5.x`, `gpt-6.x`) and Claude refuse a `temperature`;
+  the former, DeepSeek and Qwen take a reasoning effort. `requiresResponsesApi` names the models that take tools only
   through the Responses API: GPT-6, `gpt-5.6`, `gpt-5.x-pro` and `codex`.
 - `openai-fields.ts` — pure `buildOpenAIModelOptions` builder, unit-tested in
-  isolation: which API serves the model, and its default call settings. A
-  model of `requiresResponsesApi` goes to the Responses API of `@ai-sdk/openai`
-  at any base URL, with `store: false` (no item ids: the conversation is
+  isolation: which API serves the model, and its default call settings. The
+  OpenAI API gets every model, and any base URL one of `requiresResponsesApi`,
+  through the Responses API of `@ai-sdk/openai`, with `store: false` (no item ids: the conversation is
   replayed from the stored messages, as on Chat Completions) and
   `include: ["reasoning.encrypted_content"]`, so the reasoning of a tool loop
   is replayed; its function tools are non-strict, the SDK's default for a tool
-  without `strict`. Another model goes to Chat Completions: of `@ai-sdk/openai`
-  for the OpenAI API itself, of `@ai-sdk/openai-compatible` for any other base
-  URL. A reasoning model gets the reasoning effort, another one temperature 0.
-  The provider options of the compatible provider go into the request body as
-  they are, which is how "Disable thinking" sends `thinking`.
+  without `strict`. Never send a model of the OpenAI API to its Chat Completions:
+  there the AI SDK sends `reasoning_effort: "none"` for GPT-5.4 and later when the
+  request has tools, and ignores the `reasoning` setting without an error. Another
+  model goes to Chat Completions of `@ai-sdk/openai-compatible`. The reasoning
+  effort is the `reasoning` setting of the AI SDK, which the OpenAI provider maps
+  to the nearest effort of the model and the compatible one sends as it is.
+  "Disable thinking" sets it to `none`, which Ollama reads, and sends `thinking`
+  too, which DeepSeek and LiteLLM read: the provider options of the compatible
+  provider go into the request body as they are. LiteLLM refuses `none` for some
+  models of OpenAI, so they do not get it.
 - `model-provider.ts` — `getModel()` resolves the selected model's provider and
   returns an AI SDK `LanguageModel` for the base URL of the preferences, with
   the host's fetch, its call settings applied by `defaultSettingsMiddleware`,

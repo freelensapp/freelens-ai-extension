@@ -99,14 +99,30 @@ describe("useModelProvider().getModel", () => {
     expect(request?.body).toMatchObject({ model: "gpt-4.1", temperature: 0 });
   });
 
-  it("sends the disable thinking flag of the preferences in the body of another base URL", async () => {
+  it("asks another base URL not to think, for LiteLLM and for Ollama", async () => {
     vi.mocked(Main.Util.fetch).mockImplementation(async () => completion("pong", "deepseek-v4") as never);
     select("deepseek-v4", "http://litellm.local:4000/v1");
     preferences().disableThinking = true;
 
     await generateText({ model: await getModel(), prompt: "ping" });
 
-    expect(requestsSent()[0]?.body).toMatchObject({ model: "deepseek-v4", thinking: { type: "disabled" } });
+    expect(requestsSent()[0]?.body).toMatchObject({
+      model: "deepseek-v4",
+      thinking: { type: "disabled" },
+      reasoning_effort: "none",
+    });
+  });
+
+  it("sends Claude behind a gateway no temperature", async () => {
+    vi.mocked(Main.Util.fetch).mockImplementation(async () => completion("pong", "claude-opus-5-6") as never);
+    select("claude-opus-5-6", "http://litellm.local:4000/v1");
+
+    await generateText({ model: await getModel(), prompt: "ping" });
+
+    expect(requestsSent()[0]?.body).toEqual({
+      model: "claude-opus-5-6",
+      messages: [{ role: "user", content: "ping" }],
+    });
   });
 
   it("recovers the DSML tool calls a DeepSeek model leaks into its text", async () => {
@@ -143,17 +159,48 @@ describe("useModelProvider().getModel", () => {
     );
   });
 
-  it("sends a model of the OpenAI API to Chat Completions with its reasoning effort", async () => {
-    vi.mocked(Main.Util.fetch).mockImplementation(async () => completion("pong", "gpt-5.5") as never);
-    select("gpt-5.5");
+  // On Chat Completions the AI SDK sends `none` for these models once there are tools.
+  it.each([
+    ["gpt-5.5", undefined, "high"],
+    ["gpt-5.4-mini", undefined, "high"],
+    // A name that the AI SDK does not know.
+    ["openai/gpt-6.1-sol", "http://litellm.local:4000/v1", "high"],
+    // The nearest effort that the model has.
+    ["gpt-5.5", undefined, "max"],
+  ])("sends the reasoning effort of %s with tools through the Responses API", async (name, baseUrl, effort) => {
+    vi.mocked(Main.Util.fetch).mockImplementation(async () => responsesAnswer([]) as never);
+    select(name, baseUrl);
+    preferences().openAIReasoningEffort = effort;
+
+    await generateText({
+      model: await getModel(),
+      prompt: "ping",
+      tools: { freelens_cluster_version: tool({ inputSchema: z.object({}) }) },
+    });
+
+    const [request] = requestsSent();
+    expect(request?.url).toBe(`${baseUrl ?? "https://api.openai.com/v1"}/responses`);
+    expect(request?.body).toMatchObject({
+      model: name,
+      store: false,
+      include: ["reasoning.encrypted_content"],
+      reasoning: { effort: effort === "max" ? "xhigh" : effort },
+    });
+    expect(request?.body.temperature).toBeUndefined();
+  });
+
+  it("asks a model of the OpenAI API that does not reason for no reasoning", async () => {
+    vi.mocked(Main.Util.fetch).mockImplementation(async () => responsesAnswer([]) as never);
+    select("gpt-4.1");
     preferences().openAIReasoningEffort = "high";
 
     await generateText({ model: await getModel(), prompt: "ping" });
 
     const [request] = requestsSent();
-    expect(request?.url).toBe("https://api.openai.com/v1/chat/completions");
-    expect(request?.body).toMatchObject({ model: "gpt-5.5", reasoning_effort: "high" });
-    expect(request?.body.temperature).toBeUndefined();
+    expect(request?.url).toBe("https://api.openai.com/v1/responses");
+    expect(request?.body).toMatchObject({ model: "gpt-4.1", temperature: 0, store: false });
+    expect(request?.body.include).toBeUndefined();
+    expect(request?.body.reasoning).toBeUndefined();
   });
 
   it("runs the tool loop of a GPT-6 model through the Responses API without storing it", async () => {

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  acceptsReasoningEffort,
   emitsDsmlToolCalls,
+  isOpenAIModel,
   isReasoningModel,
-  requiresAutoToolChoice,
   requiresResponsesApi,
   supportsTemperature,
 } from "./model-capabilities";
@@ -10,6 +11,7 @@ import {
 describe("isReasoningModel", () => {
   it.each([
     "o1",
+    "openai/o3",
     "o3-mini",
     "O1-preview",
     "gpt-5",
@@ -55,16 +57,23 @@ describe("requiresResponsesApi", () => {
   );
 });
 
-describe("requiresAutoToolChoice", () => {
-  it.each(["deepseek-v4-pro", "deepseek-reasoner", "DeepSeek-V4", "qwen3-235b", "Qwen2.5-72B"])(
-    "requires tool_choice auto for thinking model %s",
-    (name) => {
-      expect(requiresAutoToolChoice(name)).toBe(true);
-    },
-  );
+describe("isOpenAIModel", () => {
+  it.each(["gpt-4.1", "openai/gpt-5.5", "o3-mini", "chatgpt-4o-latest"])("counts %s as a model of OpenAI", (name) => {
+    expect(isOpenAIModel(name)).toBe(true);
+  });
 
-  it.each(["gpt-5.5", "gpt-5.4", "gpt-4o", "o3-mini", ""])("keeps forced tool_choice for %s", (name) => {
-    expect(requiresAutoToolChoice(name)).toBe(false);
+  it.each(["gpt-oss:20b", "qwen3:8b", "deepseek-v4-pro", "claude-opus-5-6", "olmo-2"])("leaves out %s", (name) => {
+    expect(isOpenAIModel(name)).toBe(false);
+  });
+});
+
+describe("acceptsReasoningEffort", () => {
+  it.each(["gpt-5.5", "o3-mini", "qwen3:8b", "deepseek-v4-pro"])("is true for %s", (name) => {
+    expect(acceptsReasoningEffort(name)).toBe(true);
+  });
+
+  it.each(["gpt-4.1", "llama3.2:3b", "claude-opus-5-6", ""])("is false for %s", (name) => {
+    expect(acceptsReasoningEffort(name)).toBe(false);
   });
 });
 
@@ -82,9 +91,14 @@ describe("emitsDsmlToolCalls", () => {
 });
 
 describe("supportsTemperature", () => {
-  it("is the inverse of isReasoningModel", () => {
-    for (const name of ["gpt-5.5", "o1", "gpt-4.1", "gpt-4o"]) {
-      expect(supportsTemperature(name)).toBe(!isReasoningModel(name));
-    }
+  it.each(["gpt-5.5", "o1", "claude-opus-5-6", "anthropic/claude-sonnet-5.6", "anthropic-current/sonnet-current"])(
+    "leaves the temperature out for %s",
+    (name) => {
+      expect(supportsTemperature(name)).toBe(false);
+    },
+  );
+
+  it.each(["gpt-4.1", "gpt-4o", "deepseek-v4-pro", "qwen3:8b", "gemini-4-hydrogen"])("keeps it for %s", (name) => {
+    expect(supportsTemperature(name)).toBe(true);
   });
 });
