@@ -11,6 +11,7 @@
   &.sent {
     align-self: flex-end;
     background-color: var(--blue);
+    color: var(--textColorPrimaryAccent, #fff);
   }
 }
 

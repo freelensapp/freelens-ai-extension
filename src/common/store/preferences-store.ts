@@ -3,6 +3,7 @@ import { makeObservable, observable, toJS } from "mobx";
 import { type CustomModel, DEFAULT_MODELS, DEFAULT_OPENAI_BASE_URL } from "../provider/ai-models";
 import { resolveSelectedModel } from "../provider/model-list";
 
+import type { PermissionMode } from "../agent/permission-mode";
 import type { MessageObject } from "../objects/message-object";
 
 const DEFAULT_SELECTED_MODEL = DEFAULT_MODELS[0]?.name ?? "";
@@ -31,6 +32,7 @@ export interface PreferencesModel {
   podLogsRequireApproval: boolean;
   podLogsTailLines: number;
   customAgentRules: string;
+  yoloModeEnabled: boolean;
 }
 
 export const DEFAULT_POD_LOGS_TAIL_LINES = 1000;
@@ -69,11 +71,14 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
   podLogsTailLines: number = DEFAULT_POD_LOGS_TAIL_LINES;
   // User-provided extra agent rules appended to every agent's system message.
   customAgentRules: string = "";
+  // Whether the chat offers the permission mode that never asks.
+  yoloModeEnabled: boolean = false;
 
   // Not persistent
   explainEvent: MessageObject = {} as MessageObject;
-  // Not persistent: when enabled, the agent auto-approves tool-use requests
-  bypassApprovals: boolean = false;
+  // Not persistent: the permission mode of the chat of this frame while it is one
+  // that a restart does not keep. The others are in ChatSessionStore.
+  temporaryMode: PermissionMode | null = null;
 
   constructor() {
     super({
@@ -94,6 +99,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
         podLogsRequireApproval: true,
         podLogsTailLines: DEFAULT_POD_LOGS_TAIL_LINES,
         customAgentRules: "",
+        yoloModeEnabled: false,
         mcpConfiguration: JSON.stringify(
           {
             mcpServers: {
@@ -129,8 +135,9 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
       podLogsRequireApproval: observable,
       podLogsTailLines: observable,
       customAgentRules: observable,
+      yoloModeEnabled: observable,
       explainEvent: observable,
-      bypassApprovals: observable,
+      temporaryMode: observable,
     });
   }
 
@@ -159,6 +166,11 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
         ? preferencesModel.podLogsTailLines
         : DEFAULT_POD_LOGS_TAIL_LINES;
     this.customAgentRules = preferencesModel.customAgentRules ?? "";
+    this.yoloModeEnabled = preferencesModel.yoloModeEnabled ?? false;
+    // For good: the mode does not come back when the preference is turned on again.
+    if (!this.yoloModeEnabled && this.temporaryMode === "yolo") {
+      this.temporaryMode = null;
+    }
   }
 
   toJSON(): PreferencesModel {
@@ -184,6 +196,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
       podLogsRequireApproval: this.podLogsRequireApproval,
       podLogsTailLines: this.podLogsTailLines,
       customAgentRules: this.customAgentRules,
+      yoloModeEnabled: this.yoloModeEnabled,
     };
   }
 }

@@ -71,6 +71,7 @@
     "@ai-sdk/provider",
     "@freelensapp/agent-tools",
     "ai",
+    "diff",
     "loglevel",
     "lucide-react",
     "react-markdown",

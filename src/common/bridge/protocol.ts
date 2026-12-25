@@ -8,6 +8,7 @@
 // it: an SSE stream of the events below, ended by `done` or `error`, or by
 // `cancelled` when the bridge closes first. Closing the request cancels the run.
 
+import type { PermissionMode } from "../agent/permission-mode";
 import type { ModelPricingMap } from "../provider/model-pricing";
 import type { TokenUsage } from "../service/token-usage";
 
@@ -91,15 +92,21 @@ export type ModelPricingResponse = ModelPricingMap;
 export interface ApprovalRequest {
   // Names the approval in the `resume` run that answers it.
   approvalId: string;
-  question: string;
-  options: string[];
-  actionToApprove: { action: string | string[]; [key: string]: unknown };
-  // Markdown fallback of the action.
-  requestString: string;
-  // The action as YAML, shown under "Action details".
-  actionString?: string;
-  // The current YAML of the resources the action changes, shown as a backup.
-  resourcesString?: string;
+  // What the call does, such as "UPDATE SERVICE"; it tells the place among the
+  // approvals of one step when there are several.
+  actionTitle: string;
+  // The action as YAML, or the command line of kubectl and helm.
+  proposedYaml: string;
+  // The current YAML of the resource the action changes, shown as a backup.
+  currentYaml?: string;
+  // From the current resource to the proposed one, when the action replaces it.
+  diff?: string;
+  // The action has to do with a Secret, whose values are masked in all of the
+  // above.
+  hidesSecret?: true;
+  // The permission modes that approve the action without asking the user. The
+  // renderer knows the mode of the chat, which can change during a run.
+  automaticModes: PermissionMode[];
 }
 
 // Marks an error the renderer acts on, rather than only shows.
@@ -140,12 +147,3 @@ export type AgentRunEvent =
 
 export type ExplainEvent =
   { type: "text"; text: string } | { type: "error"; error: BridgeError } | { type: "done" } | BridgeCancelledEvent;
-
-export const isApprovalRequest = (value: unknown): value is ApprovalRequest =>
-  typeof value === "object" &&
-  value !== null &&
-  "approvalId" in value &&
-  "question" in value &&
-  "options" in value &&
-  "actionToApprove" in value &&
-  "requestString" in value;

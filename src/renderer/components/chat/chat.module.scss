@@ -4,13 +4,12 @@
   height: 100%;
   width: 100%;
   background-color: var(--mainBackground);
-  color: #fff;
+  color: var(--textColorPrimary);
 }
 
 .messages-container {
   flex-grow: 1;
   padding: 20px;
-  padding-top: 90px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;

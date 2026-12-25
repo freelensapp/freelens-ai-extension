@@ -210,6 +210,9 @@ Kubernetes tools"), and the views use the host's `KubeEvent` only. So
   without a language for inline code. The renderers are defined at module
   level: a renderer created in the render is a new component type each time,
   and React would remount every code block, editor included, on each update.
+- The approval card, the code viewer and the mode selector have the look and the
+  wording of those of freelens-for-claude-extension. They are copies, so a change
+  of one is made in both repositories.
 - A component's stylesheet is a CSS module next to it, `x.module.scss`, imported as `import styles from "./x.module.scss"` and used as `className={styles.someClass}`; there is no `?inline` import and no `<style>` element. The host's own classes and theme markers are matched with `:global(...)`, for example `:global(body.theme-light) .x` and `.x :global(.Select__single-value)`, since every other class name in a module is scoped.
 - CSS modules get TypeScript declarations (`*.module.d.scss.ts`) from `build/vite-plugin-css-module-declarations.mjs`, written by the renderer build (see "CSS module declarations" under "Build").
 
@@ -272,6 +275,10 @@ mechanism; this is the list to check a change against.
   `requiresApproval()` of `kubernetes-tools.ts` decides for every call, and a
   call it lets through runs as soon as the model makes it, without an approval
   in the chat ("The Kubernetes tools").
+- **The permission mode is read when an approval comes.** `getPermissionMode()` of
+  the application context reads the stores; `permissionMode` of the same context
+  is the one of the render that started the run, so a run that uses it goes on
+  approving after the user has left Auto or YOLO ("The Kubernetes tools").
 - **A masked Secret goes to the chat only.** The tool runs with the input of the
   model. With the masked one the masks would be written to the cluster, and
   nothing would report it ("The Kubernetes tools").
@@ -1199,8 +1206,9 @@ the answer to the approval that the `approvalId` of its `interrupt` names. A str
   anything was counted;
 - `context` — the size of the persisted conversation the next prompt re-sends,
   and the largest single call of the run;
-- `interrupt` — a pending approval (`ApprovalRequest`); the run ends after it,
-  and the renderer answers with a `resume` run of the same conversation;
+- `interrupt` — a pending approval (`ApprovalRequest`), with the permission modes
+  that approve it unasked; the run ends after it, and the renderer answers with
+  a `resume` run of the same conversation;
 - last, `done`, or `error` with `{ message, code? }`, or `cancelled` when the
   bridge closed before the run ended (see "Lifecycle"); `code`, one of
   `BridgeErrorCode`, marks an error the renderer acts on, and main sets it
@@ -1264,6 +1272,25 @@ it to the model.
 - a read of pod logs, while `podLogsRequireApproval` is set, with `kubectl logs`
   too;
 - a tool that the library does not know.
+
+**The permission modes** (`src/common/agent/permission-mode.ts`) are those of
+freelens-for-claude-extension, with the same rules, but for its Plan mode. Every
+call that needs an approval ends the run in every mode: `automaticModes()` of
+`kubernetes-tools.ts` tells which modes approve it unasked, the approval request
+carries them, and the renderer, which alone knows the mode of the chat, answers
+at once and shows the request as "Auto-approved". So a change of the mode applies
+to the next call of a run in progress. A call that reads the values of a Secret,
+and one that the library does not know, runs unasked in YOLO only; a tool of an
+MCP server in Auto too, as nothing tells what it does. Manual and Accept edits are
+saved per cluster in `ChatSessionStore`. Auto and YOLO live in `temporaryMode` of
+`PreferencesStore`, which is not saved, and YOLO is dropped from it when the
+preference that offers it is turned off.
+
+**The diff.** An update replaces the whole object, so its request has a diff from
+the live object, which shows what the model left out of the manifest and the
+update removes. `status` and the metadata that only the server sets are left out
+of it, and the keys of the manifest are put in the order of the live object. A
+patch has no diff, since only the API server knows its result.
 
 **Values of Secrets.** `freelens_resources` gives the names of the keys and no
 value. An approval request has a mask in place of each value, in the action and

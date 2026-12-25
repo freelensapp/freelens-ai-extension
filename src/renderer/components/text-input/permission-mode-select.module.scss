@@ -1,0 +1,21 @@
+.mode-select {
+  height: 1.7rem;
+  padding: 0.2em 0.4em;
+  border: 1px solid var(--borderColor);
+  border-radius: 4px;
+  background: var(--mainBackground);
+  color: inherit;
+  font: inherit;
+  font-size: 0.8em;
+}
+
+.warning {
+  border-color: var(--colorWarning);
+  color: var(--colorWarning);
+}
+
+.danger {
+  border-color: var(--colorError);
+  color: var(--colorError);
+  font-weight: 600;
+}

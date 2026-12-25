@@ -229,6 +229,22 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
 
       <HorizontalLine />
 
+      <div className={styles.sectionTitle}>Approvals</div>
+      <div className={styles.label}>Offer the YOLO mode</div>
+      <div className={styles.hint}>
+        Adds a permission mode to the chat in which the agent never asks, not even before it deletes something. Text in
+        logs or resources can mislead the agent, and nothing stops it then. Turning this off returns every chat in the
+        YOLO mode to Manual.
+      </div>
+      <Switch
+        className={styles.switch}
+        label="Offer the YOLO mode"
+        checked={preferencesStore.yoloModeEnabled}
+        onChange={(checked: boolean) => (preferencesStore.yoloModeEnabled = checked)}
+      />
+
+      <HorizontalLine />
+
       <div className={styles.sectionTitle}>Secrets</div>
       <div className={styles.label}>Require approval before reading the values of Secrets</div>
       <div className={styles.hint}>

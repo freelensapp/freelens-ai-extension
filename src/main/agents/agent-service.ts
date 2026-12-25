@@ -68,8 +68,8 @@ export const pendingApprovalEvent = async (
   }
   const value = await agent.describeApproval(pending);
   const { index, total } = approvalPosition(messages);
-  const question = total > 1 ? `${value.question} (${index} of ${total})` : value.question;
-  return { type: "interrupt", value: { ...value, question, approvalId: pending.approvalId } };
+  const actionTitle = total > 1 ? `${value.actionTitle} (${index} of ${total})` : value.actionTitle;
+  return { type: "interrupt", value: { ...value, actionTitle, approvalId: pending.approvalId } };
 };
 
 export async function* runAgent({ agent, messages, signal, save }: AgentRunOptions): AsyncGenerator<AgentServiceEvent> {

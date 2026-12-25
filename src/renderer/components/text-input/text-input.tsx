@@ -1,11 +1,12 @@
 import { Renderer } from "@freelensapp/extensions";
-import { Eraser, SendHorizonal, ShieldOff } from "lucide-react";
+import { Eraser, SendHorizonal } from "lucide-react";
 import * as MobxReact from "mobx-react";
 import * as React from "react";
 import { formatCost } from "../../../common/provider/model-pricing";
 import { formatTokenUsage } from "../../../common/service/token-usage";
 import { useApplicationStatusStore } from "../../context/application-context";
 import { AvailableTools } from "../available-tools/available-tools";
+import { PermissionModeSelect } from "./permission-mode-select";
 import styles from "./text-input.module.scss";
 import { useTextInput } from "./text-input-hook";
 import { TokenCapacityIndicator } from "./token-capacity-indicator";
@@ -44,7 +45,7 @@ export const TextInput = observer(({ onSend }: TextInputProps) => {
             onKeyDown={textInputHook.handleKeyDown}
           />
           <div className={styles.textInputButtonsContainer}>
-            <div id="chatButtonsContainer" style={{ display: "flex" }}>
+            <div id="chatButtonsContainer" style={{ display: "flex", alignItems: "center" }}>
               {/* Button to clear the chat history */}
               <button
                 className={`chat-button ${styles.chatClearButton}`}
@@ -80,34 +81,7 @@ export const TextInput = observer(({ onSend }: TextInputProps) => {
               >
                 <span style={{ marginRight: 0 }}>🛠️</span>
               </button>
-              {/* Button to toggle Bypass Approvals mode */}
-              <button
-                className={`chat-button ${styles.chatClearButton}${applicationStatusStore.bypassApprovals ? " active" : ""}`}
-                onClick={() => applicationStatusStore.setBypassApprovals(!applicationStatusStore.bypassApprovals)}
-                title={
-                  applicationStatusStore.bypassApprovals
-                    ? "Disable Bypass Approvals Mode (tool calls will require confirmation)"
-                    : "Enable Bypass Approvals Mode (tool calls will be auto-approved)"
-                }
-                id="bypass-approvals-button"
-                style={{
-                  borderRadius: "15px",
-                  width: 38,
-                  height: 38,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontSize: 15,
-                  background: applicationStatusStore.bypassApprovals ? "#E0A800" : undefined,
-                  color: applicationStatusStore.bypassApprovals ? "#fff" : undefined,
-                  borderColor: applicationStatusStore.bypassApprovals ? "#E0A800" : undefined,
-                  boxShadow: applicationStatusStore.bypassApprovals ? "0 2px 8px rgba(224,168,0,0.25)" : "none",
-                  cursor: "pointer",
-                  transition: "all 0.2s",
-                }}
-              >
-                <ShieldOff size={18} />
-              </button>
+              <PermissionModeSelect />
             </div>
             <div style={{ display: "flex", alignItems: "center" }}>
               {applicationStatusStore.compactionStatus && (

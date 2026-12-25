@@ -1,5 +1,6 @@
 import { Common } from "@freelensapp/extensions";
 import { makeObservable, observable, toJS } from "mobx";
+import { isPersistedMode, type PersistedPermissionMode } from "../agent/permission-mode";
 import { emptyTokenUsage, type TokenUsage } from "../service/token-usage";
 
 import type { MessageObject } from "../objects/message-object";
@@ -17,6 +18,8 @@ export interface ChatSession {
   // indicator and the compaction decision. Reset when the session is cleared or
   // compacted.
   lastInputTokens: number;
+  // What the agent asks about; a clear of the chat keeps it.
+  permissionMode?: PersistedPermissionMode;
 }
 
 export interface ChatSessionModel {
@@ -108,6 +111,15 @@ export class ChatSessionStore extends Common.Store.ExtensionStore<ChatSessionMod
     this.patch(clusterId, { lastInputTokens });
   }
 
+  getPermissionMode(clusterId: string): PersistedPermissionMode {
+    const { permissionMode } = this.session(clusterId);
+    return isPersistedMode(permissionMode) ? permissionMode : "manual";
+  }
+
+  setPermissionMode(clusterId: string, permissionMode: PersistedPermissionMode): void {
+    this.patch(clusterId, { permissionMode });
+  }
+
   clear(clusterId: string): void {
     // Clearing the session also zeroes the token counter and the context-size
     // estimate that drives compaction.
@@ -130,6 +142,7 @@ export class ChatSessionStore extends Common.Store.ExtensionStore<ChatSessionMod
         conversationId: session.conversationId,
         tokenUsage: toJS(session.tokenUsage) ?? emptyTokenUsage(),
         lastInputTokens: session.lastInputTokens ?? 0,
+        ...(session.permissionMode ? { permissionMode: session.permissionMode } : {}),
       };
     }
     return { sessions };

@@ -1,0 +1,169 @@
+// As the approval card of freelens-for-claude-extension; change both together.
+.card {
+  align-self: stretch;
+  flex: none;
+  margin: 0.6rem 0;
+  border: 1px solid rgba(229, 192, 123, 0.7);
+  border-radius: 6px;
+  background: rgba(229, 192, 123, 0.08);
+  color: var(--textColorPrimary);
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.4em 0.8em;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  background: rgba(229, 192, 123, 0.18);
+  color: var(--colorWarning);
+}
+
+.warn-icon {
+  flex: none;
+  color: var(--colorWarning);
+}
+
+.section {
+  padding: 0.5em 0.8em;
+}
+
+.section-label {
+  margin-bottom: 0.3em;
+  font-size: 0.75em;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+
+.note {
+  margin-top: 0.4em;
+  font-size: 0.85em;
+  opacity: 0.7;
+}
+
+.diff-wrap {
+  position: relative;
+}
+
+.diff-copy {
+  position: absolute;
+  top: 4px;
+  right: 16px;
+  z-index: 1;
+}
+
+.diff {
+  max-height: 30em;
+  margin: 0;
+  padding: 0.5em;
+  border-radius: 4px;
+  background: rgba(127, 127, 127, 0.12);
+  font-family: var(--font-monospace, monospace);
+  font-size: 0.8em;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: auto;
+}
+
+.added {
+  display: block;
+  background: rgba(152, 195, 121, 0.12);
+  color: var(--colorOk, #98c379);
+}
+
+.removed {
+  display: block;
+  background: rgba(224, 108, 117, 0.12);
+  color: var(--colorError);
+}
+
+.hunk {
+  display: block;
+  opacity: 0.6;
+}
+
+.backup {
+  margin-top: 0.5em;
+}
+
+.backup-summary {
+  cursor: pointer;
+  font-size: 0.8em;
+  opacity: 0.75;
+}
+
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0 0.8em 0.6em;
+}
+
+.approve {
+  padding: 0.35em 1.1em;
+  cursor: pointer;
+  border: none;
+  border-radius: 4px;
+  background: #98c379;
+  color: #1a1a1a;
+  font-weight: 600;
+}
+
+.deny {
+  padding: 0.35em 1.1em;
+  cursor: pointer;
+  border: 1px solid rgba(224, 108, 117, 0.6);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--colorError);
+}
+
+// A decided request reads as a line of the transcript: no frame.
+.resolved {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+
+  .section {
+    margin-left: 0.3em;
+    padding: 0.2em 0 0.4em 0.8em;
+    border-left: 2px solid rgba(127, 127, 127, 0.25);
+  }
+}
+
+.resolved-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  width: 100%;
+  padding: 0.15em 0;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85em;
+  text-align: left;
+}
+
+.resolved-title {
+  color: var(--textColorDimmed);
+}
+
+.approved-tag {
+  color: var(--colorOk, #98c379);
+  font-weight: 600;
+}
+
+.denied-tag {
+  color: var(--colorError);
+  font-weight: 600;
+}
+
+.neutral-tag {
+  color: var(--textColorSecondary);
+  font-weight: 600;
+}

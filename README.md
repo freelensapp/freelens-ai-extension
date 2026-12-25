@@ -303,13 +303,22 @@ context of the conversation.
 
 **Safe, human-in-the-loop changes**
 
-- **Approval gate**: every change is shown for review — rendered as YAML — and
-  applied only after you approve it. When the agent wants several changes at
+- **Approval gate**: every change is shown for review — as YAML, or as a diff
+  when it replaces a whole resource — and applied only after you approve it. When the agent wants several changes at
   once, you approve each one. A `kubectl` or `helm` command that is not known to
   only read counts as a change.
 - **Reads that ask too**: reading the values of Secrets and pod logs needs your
-  approval, unless you turn that off in the preferences. The Bypass Approvals
-  mode of the chat approves everything.
+  approval, unless you turn that off in the preferences.
+- **Permission modes**: chosen next to the prompt, for each cluster:
+  - **Manual**: the agent asks before every change. This is the default.
+  - **Accept edits**: it creates, updates and patches resources and reads pod
+    logs without asking, and asks before everything else.
+  - **Auto**: it asks only before a deletion, a `kubectl` or `helm` command not
+    known to be safe, and the values of Secrets.
+  - **YOLO**: it never asks. The chat offers this mode only when you turn it on
+    in the preferences.
+
+  Auto and YOLO are not remembered after a restart of Freelens.
 - **Backups**: the current state of a resource is presented before it is
   changed, so a modification can be reverted.
 

@@ -80,6 +80,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "ai": "^7.1.20",
+    "diff": "^9.0.0",
     "electron": "44.13.3",
     "esbuild": "0.28.2",
     "jsdom": "31.3.0",

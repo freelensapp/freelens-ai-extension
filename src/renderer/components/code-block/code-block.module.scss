@@ -1,50 +1,27 @@
+// As the code viewer of freelens-for-claude-extension; change both together.
 .code-block-container {
-  position: relative;
-  margin-top: 1rem;
-  margin-bottom: 1rem;
+  margin: 0.5em 0;
+  border: 1px solid var(--borderColor);
+  border-radius: 6px;
+  background: var(--mainBackground);
+  overflow: hidden;
 }
 
 .code-block-toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #2d2d2d;
-  padding: 0.5rem;
-  border-top-left-radius: 0.5rem;
-  border-top-right-radius: 0.5rem;
-}
-
-.code-block-button {
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-}
-
-.code-block-run-button {
-  color: green;
-}
-
-.code-block-toolbar-collapsed {
-  border-bottom-left-radius: 0.5rem;
-  border-bottom-right-radius: 0.5rem;
-}
-
-.code-block-editor {
-  overflow: hidden;
-  border-bottom-left-radius: 0.5rem;
-  border-bottom-right-radius: 0.5rem;
+  padding: 0.2em 0.5em;
+  border-bottom: 1px solid var(--borderColor);
+  background: var(--layoutTabsBackground);
 }
 
 .code-block-toolbar-language {
-  color: white;
-}
-
-.code-block-toggle {
-  gap: 4px;
-  color: white;
-  user-select: none;
+  font-family: var(--font-monospace, monospace);
+  font-size: 0.75em;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  opacity: 0.7;
 }
 
 .code-block-toolbar-actions {
@@ -53,16 +30,23 @@
   gap: 0.25rem;
 }
 
-.code-block-managed-fields-button {
-  color: white;
+.code-block-button {
+  padding: 2px 8px;
+  cursor: pointer;
+  border: none;
+  border-radius: 3px;
+  background: rgba(127, 127, 127, 0.3);
+  color: inherit;
+  font-size: 0.75em;
+  opacity: 0.7;
+
+  &:hover {
+    opacity: 1;
+  }
 }
 
-.code-block-copy-button {
-  color: white;
-}
-
-.code-block-copied-text {
-  margin-left: 8px;
+.code-block-editor {
+  width: 100%;
 }
 
 .code-block-inline-container {

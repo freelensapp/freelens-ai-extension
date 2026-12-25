@@ -96,11 +96,10 @@ export const buildMcpAgent = (model: LanguageModel, tools: ToolSet): ChatAgent =
         onStepStart: (event) => onStepStart(event.messages),
       })) as unknown as AgentStream,
     describeApproval: async ({ toolName, input }) => ({
-      question: "The agent has requested to use a tool",
-      options: ["yes", "no"],
-      actionToApprove: { action: toolName },
-      actionString: stringifyYaml({ tool: toolName, input }),
-      requestString: `The agent wants to use this tool: ${toolName}`,
+      actionTitle: `USE MCP TOOL: ${toolName}`,
+      proposedYaml: stringifyYaml(input),
+      // Nothing tells whether the tool of a server changes something.
+      automaticModes: ["auto", "yolo"],
     }),
   };
 };
