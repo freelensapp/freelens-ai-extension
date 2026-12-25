@@ -1,7 +1,7 @@
 import { RotateCcw } from "lucide-react";
 import { MessageType } from "../../../common/objects/message-type";
 import useChatService from "../../business/service/chat-service";
-import Interrupt from "../interrupt/interrupt";
+import { ApprovalCard } from "../approval-card";
 import { MarkdownViewer } from "../markdown-viewer";
 import styles from "./message.module.scss";
 import useMessageHook from "./message-hook";
@@ -25,25 +25,13 @@ export const Message = ({ message }: MessageProps) => {
   } else {
     if (MessageType.INTERRUPT === message.type) {
       return (
-        <>
-          <Interrupt
-            header={message.action!}
-            question={message.question!}
-            text={message.text}
-            actionDetails={message.actionDetails}
-            resources={message.resources}
-            options={message.options!}
-            approved={message.approved!}
-            onAction={(option) => {
-              if ("yes" === option) {
-                chatService.changeInterruptStatus(message.messageId, true);
-              } else if ("no" === option) {
-                chatService.changeInterruptStatus(message.messageId, false);
-              }
-              chatService.resumeInterrupt(option, message.approvalId);
-            }}
-          />
-        </>
+        <ApprovalCard
+          request={message}
+          onAnswer={(approved) => {
+            chatService.changeInterruptStatus(message.messageId, approved);
+            chatService.resumeInterrupt(approved ? "yes" : "no", message.approvalId);
+          }}
+        />
       );
     } else if (message.error) {
       return (

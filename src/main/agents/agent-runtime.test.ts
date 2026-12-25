@@ -254,10 +254,10 @@ describe("AgentRuntime", () => {
       const runtime = createRuntime(undefined, model());
 
       const one = approvalOf(await collect(runtime.run(request("cluster-a"), signal)));
-      expect(one?.question).toContain("(1 of 2)");
+      expect(one?.actionTitle).toContain("(1 of 2)");
       const second = await collect(runtime.run(resume("cluster-a", "yes", one?.approvalId), signal));
       const two = approvalOf(second);
-      expect(two?.question).toContain("(2 of 2)");
+      expect(two?.actionTitle).toContain("(2 of 2)");
       expect(two?.approvalId).not.toBe(one?.approvalId);
       expect(deleted()).toEqual([]);
 

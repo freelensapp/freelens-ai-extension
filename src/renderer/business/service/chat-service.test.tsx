@@ -17,10 +17,9 @@ import type { AgentRunEvent, AgentRunRequest, ApprovalRequest } from "../../../c
 
 const APPROVAL: ApprovalRequest = {
   approvalId: "approval-1",
-  question: "The agent has requested to use a tool",
-  options: ["yes", "no"],
-  actionToApprove: { action: ["kubectl_get"] },
-  requestString: "The agent wants to use this tool: kubectl_get",
+  actionTitle: "USE MCP TOOL: kubectl_get",
+  proposedYaml: "resourceType: pods",
+  automaticModes: ["auto", "yolo"],
 };
 
 // The bridge in main, reduced to what the chat sends: every run request is
@@ -132,8 +131,8 @@ describe("useChatService", () => {
     expect(runRequests[1]?.namespaces?.selected).toEqual(["default"]);
   });
 
-  it("answers every approval by its own id when approvals are bypassed", async () => {
-    PreferencesStore.getInstanceOrCreate<PreferencesStore>().bypassApprovals = true;
+  it("answers every approval by its own id in a mode that approves it", async () => {
+    PreferencesStore.getInstanceOrCreate<PreferencesStore>().temporaryMode = "auto";
     runs = [
       [{ type: "interrupt", value: APPROVAL }],
       [{ type: "interrupt", value: { ...APPROVAL, approvalId: "approval-2" } }],
@@ -148,6 +147,45 @@ describe("useChatService", () => {
       { kind: "resume", answer: "yes", approvalId: "approval-1" },
       { kind: "resume", answer: "yes", approvalId: "approval-2" },
     ]);
+  });
+
+  it("asks again once the mode is changed during a run", async () => {
+    const preferences = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
+    preferences.temporaryMode = "auto";
+    runs = [
+      [{ type: "interrupt", value: APPROVAL }],
+      [{ type: "interrupt", value: { ...APPROVAL, approvalId: "approval-2" } }],
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string, init?: RequestInit) => {
+        if (runRequests.length === 1) {
+          preferences.temporaryMode = null;
+        }
+        return bridgeFetch(input, init);
+      }),
+    );
+    renderChat();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ask for a tool" }));
+
+    await screen.findByRole("button", { name: "Approve" });
+    expect(screen.getByText("Auto-approved")).toBeDefined();
+    expect(runRequests).toHaveLength(2);
+  });
+
+  it("asks in a mode that does not approve the action", async () => {
+    vi.mocked(Renderer.Catalog.getActiveCluster).mockReturnValue({ id: "cluster-a" } as never);
+    ChatSessionStore.getInstanceOrCreate<ChatSessionStore>().setPermissionMode("cluster-a", "acceptEdits");
+    runs = [[{ type: "interrupt", value: APPROVAL }]];
+    renderChat();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ask for a tool" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Deny" }));
+    await waitFor(() => expect(runRequests).toHaveLength(2));
+    expect(runRequests[1]?.input).toEqual({ kind: "resume", answer: "no", approvalId: "approval-1" });
+    expect(screen.getByText("Denied")).toBeDefined();
   });
 
   it("sends the next message as a new prompt once the chat with a pending approval is cleared", async () => {

@@ -2,7 +2,7 @@ import { disposeKubeClient, getKubeClient, ProcessRegistry } from "@freelensapp/
 import { beforeEach, describe, expect, it } from "vitest";
 import { createFakeKubeJsonApi, installFakeClusters } from "../../../../test/kube-json-api";
 import { PreferencesStore } from "../../../common/store";
-import { buildKubernetesTools, kubernetesToolDescriptions, requiresApproval } from "./kubernetes-tools";
+import { automaticModes, buildKubernetesTools, kubernetesToolDescriptions, requiresApproval } from "./kubernetes-tools";
 
 const preferences = () => PreferencesStore.getInstanceOrCreate<PreferencesStore>();
 
@@ -161,5 +161,38 @@ describe("requiresApproval", () => {
 
     expect(requiresApproval("freelens_pod_logs", {})).toBe(false);
     expect(kubectl("logs", "web-1")).toBe(false);
+  });
+});
+
+describe("automaticModes", () => {
+  const kubectl = (...args: string[]) => automaticModes("freelens_kubectl", { args });
+
+  it.each(["freelens_create_resource", "freelens_update_resource", "freelens_patch_resource"])(
+    "runs %s unasked in every mode but Manual",
+    (toolName) => {
+      expect(automaticModes(toolName, {})).toEqual(["acceptEdits", "auto", "yolo"]);
+    },
+  );
+
+  it("runs a change that is no edit and destroys nothing in Auto", () => {
+    expect(automaticModes("freelens_rollout_restart", {})).toEqual(["auto", "yolo"]);
+    expect(automaticModes("freelens_delete_pod", { mode: "evict" })).toEqual(["auto", "yolo"]);
+    expect(kubectl("scale", "deployment/web", "--replicas=2")).toEqual(["auto", "yolo"]);
+  });
+
+  it("runs a destructive call, and one it does not know, in YOLO only", () => {
+    expect(automaticModes("freelens_delete_resource", {})).toEqual(["yolo"]);
+    expect(automaticModes("freelens_helm", { args: ["uninstall", "web"] })).toEqual(["yolo"]);
+    // A pod named "logs", not a read of logs.
+    expect(kubectl("delete", "pod", "logs")).toEqual(["yolo"]);
+    expect(automaticModes("freelens_kubectl", {})).toEqual(["yolo"]);
+    expect(automaticModes("a_tool_nobody_knows", {})).toEqual(["yolo"]);
+  });
+
+  it("reads the values of a Secret in YOLO only, and pod logs in every mode but Manual", () => {
+    expect(automaticModes("freelens_secret_values", {})).toEqual(["yolo"]);
+    expect(kubectl("get", "secret", "web", "-o", "yaml")).toEqual(["yolo"]);
+    expect(automaticModes("freelens_pod_logs", {})).toEqual(["acceptEdits", "auto", "yolo"]);
+    expect(kubectl("logs", "web-1")).toEqual(["acceptEdits", "auto", "yolo"]);
   });
 });

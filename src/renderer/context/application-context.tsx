@@ -4,6 +4,7 @@ import * as React from "react";
 const { observer } = MobxReact;
 const { createContext, useContext, useEffect, useRef, useState } = React;
 
+import { isPersistedMode, type PermissionMode } from "../../common/agent/permission-mode";
 import { BridgeRoute } from "../../common/bridge/protocol";
 import { MessageType } from "../../common/objects/message-type";
 import { computeSessionCost, type ModelPricingMap } from "../../common/provider/model-pricing";
@@ -39,7 +40,11 @@ export interface AppContextType {
   selectedModel: string;
   mcpEnabled: boolean;
   mcpConfiguration: string;
-  bypassApprovals: boolean;
+  // What the agent asks about before it runs.
+  permissionMode: PermissionMode;
+  // The mode as it is now, for a run in progress: `permissionMode` is the one of
+  // the render that started it.
+  getPermissionMode: () => PermissionMode;
   explainEvent: MessageObject;
   conversationId: string;
   isLoading: boolean;
@@ -70,7 +75,7 @@ export interface AppContextType {
   // the summary to seed into that prompt, or null when nothing was compacted.
   compactSession: () => Promise<string | null>;
   setExplainEvent: (messageObject: MessageObject) => void;
-  setBypassApprovals: (bypassApprovals: boolean) => void;
+  setPermissionMode: (permissionMode: PermissionMode) => void;
   setLoading: (isLoading: boolean) => void;
   setConversationInterrupted: (isConversationInterrupted: boolean) => void;
   addMessage: (message: MessageObject) => void;
@@ -393,8 +398,12 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
     preferencesStore.explainEvent = messageObject;
   };
 
-  const setBypassApprovals = (bypassApprovals: boolean) => {
-    preferencesStore.bypassApprovals = bypassApprovals;
+  const getPermissionMode = () => preferencesStore.temporaryMode ?? chatSessionStore.getPermissionMode(clusterId);
+
+  const setPermissionMode = (permissionMode: PermissionMode) => {
+    const persisted = isPersistedMode(permissionMode);
+    preferencesStore.temporaryMode = persisted ? null : permissionMode;
+    chatSessionStore.setPermissionMode(clusterId, persisted ? permissionMode : "manual");
   };
 
   // Estimate the session cost for the currently selected model. Zero when the
@@ -417,7 +426,8 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
         selectedModel: preferencesStore.selectedModel,
         mcpEnabled: preferencesStore.mcpEnabled,
         mcpConfiguration: preferencesStore.mcpConfiguration,
-        bypassApprovals: preferencesStore.bypassApprovals,
+        permissionMode: getPermissionMode(),
+        getPermissionMode,
         explainEvent: preferencesStore.explainEvent,
         conversationId,
         isLoading,
@@ -435,7 +445,7 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
         getMaxInputTokens,
         compactSession,
         setExplainEvent,
-        setBypassApprovals,
+        setPermissionMode,
         setLoading,
         setConversationInterrupted,
         addMessage,

@@ -47,20 +47,18 @@ export function getExplainMessage(message: string): MessageObject {
   };
 }
 
-export function getInterruptMessage(request: ApprovalRequest, sent: boolean): MessageObject {
-  const { action } = request.actionToApprove;
+export function getInterruptMessage(request: ApprovalRequest): MessageObject {
   return {
     messageId: generateUuid(),
     type: MessageType.INTERRUPT,
-    // The MCP agent names the tools it asks for as a list.
-    action: Array.isArray(action) ? action.join(", ") : action,
-    question: request.question,
-    text: request.requestString,
-    actionDetails: request.actionString,
-    resources: request.resourcesString,
-    options: request.options,
+    text: "",
+    action: request.actionTitle,
+    actionDetails: request.proposedYaml,
+    resources: request.currentYaml,
+    diff: request.diff,
+    hidesSecret: request.hidesSecret,
     approved: null,
     approvalId: request.approvalId,
-    sent: sent,
+    sent: false,
   };
 }

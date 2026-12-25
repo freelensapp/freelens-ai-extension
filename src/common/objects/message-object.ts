@@ -20,16 +20,22 @@ export interface MessageObject {
   // The model's reasoning ("chain-of-thought"), streamed before the answer and
   // rendered in a separate collapsible block. Absent for messages without it.
   reasoning?: string;
-  question?: string;
+  // The title of an approval request.
   action?: string;
-  // The action payload rendered as YAML, shown in the approval prompt under a
-  // foldable "Action details" section. Absent for non-structured interrupts.
+  // The action as YAML. A transcript of an earlier version can have the request
+  // as Markdown in `text` instead.
   actionDetails?: string;
-  // The current full YAML of the resource(s) the action will change, shown as a
-  // folded "Resources that will be changed" backup so the change can be undone.
+  // The current full YAML of the resource the action changes, so that the change
+  // can be undone.
   resources?: string;
-  options?: string[];
+  // From the current resource to the new one, shown in place of `actionDetails`.
+  diff?: string;
+  // The values of a Secret are masked in the above.
+  hidesSecret?: boolean;
+  // The user's decision, null while there is none.
   approved?: boolean | null;
+  // Nobody was asked: the permission mode approved the action.
+  automatic?: boolean;
   // Names the approval of an interrupt in the run that answers it.
   approvalId?: string;
   // Marks an agent error message that should render a "Retry" button. The

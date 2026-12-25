@@ -5,6 +5,8 @@
 import {
   type AppContext,
   createTools,
+  isDestructiveCall,
+  isEditCall,
   isKnownToolName,
   isMutatingToolName,
   isReadOnlyCliCall,
@@ -17,6 +19,7 @@ import { type ToolSet, tool } from "ai";
 import { z } from "zod";
 import { PreferencesStore } from "../../../common/store";
 
+import type { PermissionMode } from "../../../common/agent/permission-mode";
 import type { ToolDescription } from "../../../common/bridge/protocol";
 
 type ToolInput = Record<string, unknown>;
@@ -70,6 +73,26 @@ export const requiresApproval = (toolName: string, input: ToolInput): boolean =>
     return true;
   }
   return !isKnownToolName(toolName) || (isMutatingToolName(toolName) && !isReadOnlyCliCall(toolName, input));
+};
+
+/**
+ * The permission modes in which a call that `requiresApproval` runs without
+ * asking the user. The values of Secrets go to the provider of the model and
+ * stay in the conversation, so only `yolo` reads them unasked, and only `yolo`
+ * runs a tool that the library does not know.
+ */
+export const automaticModes = (toolName: string, input: ToolInput): PermissionMode[] => {
+  if (!isKnownToolName(toolName) || (preferences().secretsRequireApproval && isSensitiveRead(toolName, input))) {
+    return ["yolo"];
+  }
+  if (!isMutatingToolName(toolName) || isReadOnlyCliCall(toolName, input)) {
+    return ["acceptEdits", "auto", "yolo"];
+  }
+  return [
+    ...(isEditCall(toolName) ? (["acceptEdits"] as const) : []),
+    ...(isDestructiveCall(toolName, input) ? [] : (["auto"] as const)),
+    "yolo",
+  ];
 };
 
 /** The tools as "Show Tools" of the chat lists them. */

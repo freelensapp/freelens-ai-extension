@@ -1,0 +1,26 @@
+declare const classNames: {
+  readonly card: "card";
+  readonly header: "header";
+  readonly warnIcon: "warnIcon";
+  readonly section: "section";
+  readonly sectionLabel: "sectionLabel";
+  readonly note: "note";
+  readonly diffWrap: "diffWrap";
+  readonly diffCopy: "diffCopy";
+  readonly diff: "diff";
+  readonly added: "added";
+  readonly removed: "removed";
+  readonly hunk: "hunk";
+  readonly backup: "backup";
+  readonly backupSummary: "backupSummary";
+  readonly buttons: "buttons";
+  readonly approve: "approve";
+  readonly deny: "deny";
+  readonly resolved: "resolved";
+  readonly resolvedSummary: "resolvedSummary";
+  readonly resolvedTitle: "resolvedTitle";
+  readonly approvedTag: "approvedTag";
+  readonly deniedTag: "deniedTag";
+  readonly neutralTag: "neutralTag";
+};
+export = classNames;

@@ -12,12 +12,12 @@ import {
   stripManagedFields,
   toYaml,
 } from "@freelensapp/agent-tools";
+import { createTwoFilesPatch, FILE_HEADERS_ONLY } from "diff";
+import { automaticModes } from "./kubernetes-tools";
 
 import type { ApprovalDescription } from "../conversation";
 
 type ToolInput = Record<string, unknown>;
-
-const HIDDEN_NOTE = "# The values of Secrets are hidden here. The agent has them.\n";
 
 // What the library shows in place of a value.
 const MASK = maskSecretValues({ data: { value: "" } }).data.value;
@@ -68,10 +68,46 @@ const readTarget = async (client: KubeClient, target: ApprovalTarget | undefined
   }
 };
 
+// What the API server sets itself, and an update cannot change.
+const SERVER_METADATA = ["creationTimestamp", "generation", "resourceVersion", "selfLink", "uid"];
+
+// The live object without what the server keeps whatever the manifest says, so
+// that the diff has only what the update removes.
+const withoutServerFields = (live: Record<string, unknown>, proposed: Record<string, unknown>) => {
+  const metadata = isRecord(proposed.metadata) ? proposed.metadata : {};
+  const keep = (from: object, proposal: object, fields: string[]) =>
+    Object.fromEntries(Object.entries(from).filter(([key]) => key in proposal || !fields.includes(key)));
+  return {
+    ...keep(live, proposed, ["status"]),
+    ...(isRecord(live.metadata) ? { metadata: keep(live.metadata, metadata, SERVER_METADATA) } : {}),
+  };
+};
+
+// The value with the keys of its objects in the order of the reference, since
+// the model writes them in an order of its own, which is no change.
+const inOrderOf = (reference: unknown, value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map((item, index) => inOrderOf(Array.isArray(reference) ? reference[index] : undefined, item));
+  }
+  if (!isRecord(value)) {
+    return value;
+  }
+  const order = isRecord(reference) ? reference : {};
+  const keys = [...Object.keys(order).filter((key) => key in value), ...Object.keys(value)];
+  return Object.fromEntries([...new Set(keys)].map((key) => [key, inOrderOf(order[key], value[key])]));
+};
+
+const diffOf = (live: Record<string, unknown>, proposed: Record<string, unknown>): string => {
+  const current = withoutServerFields(live, proposed);
+  const [from, to] = [toYaml(current), toYaml(inOrderOf(current, proposed))];
+  return createTwoFilesPatch("current", "proposed", from, to, "", "", { headerOptions: FILE_HEADERS_ONLY });
+};
+
 /**
  * The approval request of a call: the action and its input as YAML, or the
  * command line of kubectl and helm, and the current YAML of the object it
- * changes, read when the request is built.
+ * changes, read when the request is built, with the diff to the new one when
+ * the call replaces the whole object.
  */
 export const describeToolCall = async (
   toolName: string,
@@ -92,22 +128,21 @@ export const describeToolCall = async (
     }
   }
 
-  const { actionTitle, proposedValue } = describeApproval(toolName, shown);
-  const isCommand = typeof proposedValue === "string";
+  const { actionTitle, proposedValue, wantsDiff } = describeApproval(toolName, shown);
   // The descriptor of a patch has the patch alone, without what it applies to.
-  const action = isCommand
-    ? `${proposedValue}\n`
-    : toYaml(toolName === "freelens_patch_resource" ? shown : proposedValue);
+  const proposedYaml =
+    typeof proposedValue === "string"
+      ? `${proposedValue}\n`
+      : toYaml(toolName === "freelens_patch_resource" ? shown : proposedValue);
   const hidesSecret = isSecret || JSON.stringify(shown) !== JSON.stringify(input);
-  const actionString = hidesSecret ? HIDDEN_NOTE + action : action;
+  const current = live && (isSecret ? maskSecretValues(live) : live);
 
   return {
-    question: "Do you want to approve this action?",
-    options: ["yes", "no"],
-    actionToApprove: { action: actionTitle },
-    actionString,
-    resourcesString: live && toYaml(isSecret ? maskSecretValues(live) : live),
-    // The Markdown fallback of the action.
-    requestString: `\`\`\`${isCommand ? "text" : "yaml"}\n${actionString}\`\`\``,
+    actionTitle,
+    proposedYaml,
+    ...(current ? { currentYaml: toYaml(current) } : {}),
+    ...(wantsDiff && isRecord(current) && isRecord(proposedValue) ? { diff: diffOf(current, proposedValue) } : {}),
+    ...(hidesSecret ? { hidesSecret } : {}),
+    automaticModes: automaticModes(toolName, input),
   };
 };

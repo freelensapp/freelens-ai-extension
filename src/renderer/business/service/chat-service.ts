@@ -210,10 +210,11 @@ const useChatService = () => {
             break;
           case "interrupt": {
             log.debug("Approval interrupt received: ", event.value);
-            const interruptMessage = getInterruptMessage(event.value, false);
-            if (applicationStatusStore.bypassApprovals) {
-              log.debug("Bypass approvals mode enabled: auto-approving tool use");
+            const interruptMessage = getInterruptMessage(event.value);
+            if (event.value.automaticModes.includes(applicationStatusStore.getPermissionMode())) {
+              log.debug("The permission mode approves the action without asking");
               interruptMessage.approved = true;
+              interruptMessage.automatic = true;
               autoApprovedId = event.value.approvalId;
             } else {
               endedWithInterrupt = true;

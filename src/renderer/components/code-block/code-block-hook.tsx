@@ -20,29 +20,22 @@ type MonacoLanguage = (typeof MONACO_LANGUAGES)[number];
 
 // Monaco is sized to the content but kept within a sensible window so short
 // snippets stay compact and long ones scroll instead of taking over the chat.
-const LINE_HEIGHT = 18;
-const MIN_LINES = 5;
-const MAX_LINES = 20;
+// The values are close to the metrics of its default font.
+const LINE_HEIGHT = 19;
+const PADDING = 16;
+const MIN_LINES = 3;
+const MAX_LINES = 24;
 
 export const useCodeBlockHook = ({ children, language }: useCodeBlockHookProps) => {
-  const [copied, setCopied] = useState(false);
   // managedFields is hidden by default; the toolbar gadget toggles it back on.
   const [managedFieldsHidden, setManagedFieldsHidden] = useState(true);
   const fullText = String(children).replace(/\n$/, "");
   const hasManagedFields = language === "yaml" && detectManagedFields(fullText);
   const text = hasManagedFields && managedFieldsHidden ? stripManagedFields(fullText) : fullText;
   const lineCount = text.split("\n").length;
-  const hasMultipleLines = lineCount > 1;
   const shellId = "FreeLensAI-tabid";
 
   const toggleManagedFields = () => setManagedFieldsHidden((value) => !value);
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(text).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
-  };
 
   const isExecutable = (language?: string) => {
     return (
@@ -71,19 +64,16 @@ export const useCodeBlockHook = ({ children, language }: useCodeBlockHookProps) 
   const getMonacoLanguage = (language?: string): MonacoLanguage | undefined =>
     MONACO_LANGUAGES.includes(language as MonacoLanguage) ? (language as MonacoLanguage) : undefined;
 
-  const getEditorMinHeight = () => `${Math.min(Math.max(lineCount, MIN_LINES), MAX_LINES) * LINE_HEIGHT}px`;
+  const editorHeight = Math.min(Math.max(lineCount, MIN_LINES), MAX_LINES) * LINE_HEIGHT + PADDING;
 
   return {
-    copied,
     text,
-    hasMultipleLines,
     hasManagedFields,
     managedFieldsHidden,
     toggleManagedFields,
-    handleCopy,
     executeCommand,
     isExecutable,
     getMonacoLanguage,
-    getEditorMinHeight,
+    editorHeight,
   };
 };

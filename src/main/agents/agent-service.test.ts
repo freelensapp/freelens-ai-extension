@@ -108,11 +108,10 @@ describe("runAgent", () => {
     expect(first.events).toContainEqual({
       type: "interrupt",
       value: expect.objectContaining({
-        question: "Do you want to approve this action?",
-        options: ["yes", "no"],
-        actionToApprove: { action: "PATCH DEPLOYMENT" },
-        actionString: expect.stringContaining("name: web"),
-        resourcesString: expect.stringContaining("name: web"),
+        actionTitle: "PATCH DEPLOYMENT",
+        automaticModes: ["acceptEdits", "auto", "yolo"],
+        proposedYaml: expect.stringContaining("name: web"),
+        currentYaml: expect.stringContaining("name: web"),
       }),
     });
     expect(patches(clusterB)).toEqual([]);
@@ -229,10 +228,9 @@ describe("runAgent", () => {
     expect(events).toContainEqual({
       type: "interrupt",
       value: expect.objectContaining({
-        question: "The agent has requested to use a tool",
-        actionToApprove: { action: "pods_list" },
-        actionString: expect.stringContaining("namespace: default"),
-        requestString: "The agent wants to use this tool: pods_list",
+        actionTitle: "USE MCP TOOL: pods_list",
+        proposedYaml: expect.stringContaining("namespace: default"),
+        automaticModes: ["auto", "yolo"],
       }),
     });
     expect(execute).not.toHaveBeenCalled();
