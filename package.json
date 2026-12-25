@@ -1,7 +1,7 @@
 {
   "name": "@freelensapp/ai-extension",
   "version": "1.0.1-0",
-  "description": "AI capabilities for Freelens",
+  "description": "AI chat for your Kubernetes clusters in Freelens. Needs only an LLM API or a local model.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/freelensapp/freelens-ai-extension.git",
@@ -104,11 +104,16 @@
   },
   "keywords": [
     "ai",
+    "anthropic",
     "extension",
     "freelens",
     "freelensapp",
+    "gemini",
+    "kubernetes",
     "lens",
+    "llm",
     "mcp",
+    "ollama",
     "openai",
     "openlens"
   ],

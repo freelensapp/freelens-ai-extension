@@ -75,6 +75,24 @@ host runs. `monaco-editor` is declared, without being imported, because the
 `options` of `Renderer.Component.MonacoEditor` take their types from it; without
 it they are `any`, and `skipLibCheck` hides the unresolved import.
 
+### Scope
+
+The extension is an interactive chat that works with nothing but Freelens and an LLM
+API. Check a new feature against this before you write it:
+
+- **No program that the user has to install.** The agent and its tools are in the
+  bundle, and `kubectl` and `helm` are those of Freelens. MCP servers are the one
+  exception, so they stay optional and off by default.
+- **No other agents.** A CLI, an SDK or a protocol (ACP) that drives an agent of
+  somebody else belongs in an extension of its own, as freelens-for-claude-extension
+  and freelens-agentbridge-extension are. So a subscription that only such an agent
+  can use does not work here.
+- **No router.** One provider is active at a time (see "AI Model & Provider System"),
+  and models of several providers side by side are the job of a gateway behind the base
+  URL.
+- **The user is present.** They follow the run and answer the approvals; nothing
+  starts a run on its own.
+
 ## Common Commands
 
 ```bash
