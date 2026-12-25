@@ -954,7 +954,7 @@ base URL and the list of models in the extension's preferences, and leave the
 kind cluster disconnected, with the namespace filter set to
 `integration-tests`. Without a model endpoint they leave no API key of OpenAI
 saved. With an endpoint of Anthropic or Gemini they save its key, and base URL, in
-place of those there, and leave the provider turned off.
+place of those there, and leave no provider turned on.
 They touch no other cluster of the catalog. The profile lists the kind cluster
 only once its kubeconfig is in "Kubeconfig Syncs" (see "Checking the
 Extension in Freelens Dev"); without it the cluster session fails on the
@@ -1065,20 +1065,25 @@ store; there is no hardcoded model enum. What `PreferencesStore` needs lives in
   is named there, not even as an example of the preferences: it would be out of date
   soon. The list is empty until the user adds a model, and stays empty when the last
   one is removed.
-- `model-list.ts` — pure helpers for the editable list (trim, dedupe, remove,
-  `resolveSelectedModel` selection fallback). A model is its provider and its
-  name, as a gateway can have the name of a model of Anthropic: compare with
-  `isSameModel`, key a map with `modelKey`, and select with
-  `PreferencesStore#selectModel`, which sets both fields at once. No host/MobX deps so they are
-  unit-tested directly.
+- `model-list.ts` — pure helpers for the editable list (trim, dedupe, remove). A
+  model is its provider and its name, as a gateway can have the name of a model of
+  Anthropic: compare with `isSameModel` and key a map with `modelKey`. No host/MobX
+  deps so they are unit-tested directly.
 - `chat-readiness.ts` — whether the selected model has a key of its provider,
   asked by the chat input and by Explain in main. The store has no key, only
   `savedKeys`, the providers with a saved one, and `environmentKeys`, the variable
   that has the key of a provider, which main sets, as the renderer has no
-  environment of its own. The provider also has to be in `enabledProviders`: its
-  switch in the preferences shows its fields, and turning it off removes no key.
+  environment of its own.
 - `model-pricing.ts`, `token-estimate.ts` — the pure cost and token math, used
   by both processes.
+
+One provider is used at a time, `activeProvider` of `PreferencesStore`: the extension
+is no router of LLMs, and whoever needs models of several providers side by side puts
+LiteLLM behind the base URL of the OpenAI provider. `models` has the models of every
+provider and `selectedModels` the one last selected of each, so that turning a
+provider on again finds them; everything else reads `offeredModels` and `selection`,
+which are of the active provider only. `selection` falls back to the first model, so
+nothing has to be corrected when a model is added or removed.
 
 The chat models run in main, with the agents (see "Agents and the Bridge"), so
 main never gives the API key out and the renderer never talks to the model

@@ -30,7 +30,6 @@ let consoleError: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
   preferences().models = [gpt, { ...gpt, name: "gpt-5.4" }];
-  preferences().selectModel(gpt);
   preferences().savedKeys = [AIProviders.OPEN_AI];
   preferences().aiProxyPort = 4321;
   vi.mocked(getFromBridge).mockImplementation(async (path) =>
@@ -190,41 +189,29 @@ describe("Composer", () => {
     fireEvent.click(button(/^Model: /));
     fireEvent.click(screen.getByRole("option", { name: new RegExp(second.name) }));
 
-    expect(preferences().selectedModel).toBe(second.name);
+    expect(preferences().selection).toEqual(second);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(button(`Model: ${second.name}`)).toBeDefined();
   });
 
-  it("offers another model whose provider has a key while the selected one has none", async () => {
-    const claude = { provider: AIProviders.ANTHROPIC, name: preferences().selectedModel };
+  it("offers the models of the provider that is turned on only", async () => {
+    const claude = { provider: AIProviders.ANTHROPIC, name: "claude-opus-5-6" };
     preferences().models = [...preferences().models, claude];
-    preferences().savedKeys = [AIProviders.ANTHROPIC];
-    preferences().setProviderEnabled(AIProviders.ANTHROPIC, true);
-    await renderComposer();
-
-    expect(button("Configure agent")).toBeDefined();
-    fireEvent.click(button(/^Model: /));
-    const models = within(screen.getByRole("dialog"));
-    expect(models.getAllByRole("option", { selected: true })).toHaveLength(1);
-    fireEvent.click(models.getByRole("option", { name: /Anthropic/ }));
-
-    expect(preferences().selection).toEqual(claude);
-    expect(screen.queryByRole("button", { name: "Configure agent" })).toBeNull();
-  });
-
-  it("does not offer the models of a provider that is turned off", async () => {
-    preferences().models = [...preferences().models, { provider: AIProviders.ANTHROPIC, name: "claude-opus-5-6" }];
     preferences().savedKeys = [AIProviders.OPEN_AI, AIProviders.ANTHROPIC];
+    preferences().activeProvider = AIProviders.ANTHROPIC;
     await renderComposer();
 
-    fireEvent.click(button(/^Model: /));
+    fireEvent.click(button(`Model: ${claude.name}`));
 
-    expect(within(screen.getByRole("dialog")).queryByRole("option", { name: /Anthropic/ })).toBeNull();
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("Anthropic")).toBeDefined();
+    expect(dialog.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      expect.stringContaining(claude.name),
+    ]);
   });
 
   it("offers no model until one is added", async () => {
     preferences().models = [];
-    preferences().selectModel(undefined);
     await renderComposer();
 
     expect(button("Configure agent")).toBeDefined();

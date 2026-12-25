@@ -58,7 +58,7 @@ export default class LensExtensionAiMain extends Main.LensExtension {
         runtime,
         fetchModelPricing: async () =>
           fetchModelPricing({
-            models: preferencesStore.models,
+            models: preferencesStore.offeredModels,
             openAIBaseUrl: providerBaseUrl(preferencesStore, AIProviders.OPEN_AI),
             // The public price list needs no key.
             apiKey: await resolveApiKey(this.credentials, AIProviders.OPEN_AI).catch(() => undefined),

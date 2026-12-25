@@ -1,7 +1,6 @@
 import { Common } from "@freelensapp/extensions";
-import { makeObservable, observable, runInAction, toJS } from "mobx";
+import { makeObservable, observable, toJS } from "mobx";
 import { AIProviders, type CustomModel, PROVIDERS } from "../provider/ai-models";
-import { resolveSelectedModel } from "../provider/model-list";
 
 import type { PermissionMode } from "../agent/permission-mode";
 import type { MessageObject } from "../objects/message-object";
@@ -10,7 +9,7 @@ const DEFAULT_OPENAI_BASE_URL = PROVIDERS[AIProviders.OPEN_AI].defaultBaseUrl;
 const DEFAULT_ANTHROPIC_BASE_URL = PROVIDERS[AIProviders.ANTHROPIC].defaultBaseUrl;
 const DEFAULT_GOOGLE_BASE_URL = PROVIDERS[AIProviders.GOOGLE].defaultBaseUrl;
 // The one that an earlier version had, so that its users find their settings.
-const DEFAULT_ENABLED_PROVIDERS = [AIProviders.OPEN_AI];
+const DEFAULT_ACTIVE_PROVIDER = AIProviders.OPEN_AI;
 
 export interface PreferencesModel {
   /**
@@ -23,7 +22,7 @@ export interface PreferencesModel {
   openAIBaseUrl: string;
   anthropicBaseUrl: string;
   googleBaseUrl: string;
-  enabledProviders: AIProviders[];
+  activeProvider: AIProviders | null;
   openAIReasoningEffort: string;
   disableThinking: boolean;
   aiProxyPort: number | null;
@@ -31,9 +30,10 @@ export interface PreferencesModel {
   aiProxyToken: null;
   savedKeys: AIProviders[];
   environmentKeys: Partial<Record<AIProviders, string>>;
-  selectedModel: string;
-  /** Not in a file of an earlier version, which knew one provider. */
-  selectedProvider?: AIProviders;
+  /** Only in a file of an earlier version, which knew one provider: its selected model. */
+  selectedModel?: string;
+  /** Not in the defaults, or a file of an earlier version would seem to have it. */
+  selectedModels?: Partial<Record<AIProviders, string>>;
   models: CustomModel[];
   mcpEnabled: boolean;
   mcpConfiguration: string;
@@ -60,9 +60,9 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
   openAIBaseUrl: string = DEFAULT_OPENAI_BASE_URL;
   anthropicBaseUrl: string = DEFAULT_ANTHROPIC_BASE_URL;
   googleBaseUrl: string = DEFAULT_GOOGLE_BASE_URL;
-  // The providers that the user turned on. The preferences show the fields of these
-  // only, and the chat their models only; the key of another one stays saved.
-  enabledProviders: AIProviders[] = [...DEFAULT_ENABLED_PROVIDERS];
+  // The one provider in use, null for none. The preferences show its fields and models
+  // only, and the chat its models only; the others keep their key, URL and models.
+  activeProvider: AIProviders | null = DEFAULT_ACTIVE_PROVIDER;
   // Of the models of every provider. The name is the one that saved files have.
   openAIReasoningEffort: string = "";
   disableThinking: boolean = false;
@@ -78,10 +78,9 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
   // one there. Set by main on activation, so the renderer can tell whether a key
   // is available without ever receiving the key itself.
   environmentKeys: Partial<Record<AIProviders, string>> = {};
-  // The selected model: its name, empty for none, and its provider. Set both with
-  // `selectModel()`.
-  selectedModel: string = "";
-  selectedProvider: AIProviders = AIProviders.OPEN_AI;
+  // The name of the model last selected of each provider. Read `selection`, which
+  // knows whether it is still there.
+  selectedModels: Partial<Record<AIProviders, string>> = {};
   // Empty until the user adds one: a list in the code would be out of date soon.
   models: CustomModel[] = [];
   mcpEnabled: boolean = false;
@@ -125,14 +124,13 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
         openAIBaseUrl: DEFAULT_OPENAI_BASE_URL,
         anthropicBaseUrl: DEFAULT_ANTHROPIC_BASE_URL,
         googleBaseUrl: DEFAULT_GOOGLE_BASE_URL,
-        enabledProviders: [...DEFAULT_ENABLED_PROVIDERS],
+        activeProvider: DEFAULT_ACTIVE_PROVIDER,
         openAIReasoningEffort: "",
         disableThinking: false,
         aiProxyPort: null,
         aiProxyToken: null,
         savedKeys: [],
         environmentKeys: {},
-        selectedModel: "",
         models: [],
         mcpEnabled: false,
         secretsRequireApproval: true,
@@ -169,14 +167,13 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
       openAIBaseUrl: observable,
       anthropicBaseUrl: observable,
       googleBaseUrl: observable,
-      enabledProviders: observable,
+      activeProvider: observable,
       openAIReasoningEffort: observable,
       disableThinking: observable,
       aiProxyPort: observable,
       savedKeys: observable,
       environmentKeys: observable,
-      selectedModel: observable,
-      selectedProvider: observable,
+      selectedModels: observable,
       models: observable,
       mcpEnabled: observable,
       mcpConfiguration: observable,
@@ -195,23 +192,19 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
     });
   }
 
-  /** The selected model, or `undefined` when there is none. */
+  /** The models of the active provider. */
+  get offeredModels(): CustomModel[] {
+    return this.models.filter(({ provider }) => provider === this.activeProvider);
+  }
+
+  /** The selected model of the active provider: its first one when none was selected or that one is gone. */
   get selection(): CustomModel | undefined {
-    return this.selectedModel ? { provider: this.selectedProvider, name: this.selectedModel } : undefined;
+    const selected = this.activeProvider && this.selectedModels[this.activeProvider];
+    return this.offeredModels.find(({ name }) => name === selected) ?? this.offeredModels[0];
   }
 
-  /** Selects a model; both fields in one change, so that no frame sees half of it. */
-  selectModel(model: CustomModel | undefined) {
-    runInAction(() => {
-      this.selectedModel = model?.name ?? "";
-      this.selectedProvider = model?.provider ?? AIProviders.OPEN_AI;
-    });
-  }
-
-  setProviderEnabled(provider: AIProviders, enabled: boolean) {
-    this.enabledProviders = Object.values(AIProviders).filter((other) =>
-      other === provider ? enabled : this.enabledProviders.includes(other),
-    );
+  selectModel({ provider, name }: CustomModel) {
+    this.selectedModels = { ...this.selectedModels, [provider]: name };
   }
 
   async updateMcpConfiguration(newMcpConfiguration: string) {
@@ -223,21 +216,16 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
     this.openAIBaseUrl = preferencesModel.openAIBaseUrl || DEFAULT_OPENAI_BASE_URL;
     this.anthropicBaseUrl = preferencesModel.anthropicBaseUrl || DEFAULT_ANTHROPIC_BASE_URL;
     this.googleBaseUrl = preferencesModel.googleBaseUrl || DEFAULT_GOOGLE_BASE_URL;
-    this.enabledProviders = preferencesModel.enabledProviders ?? [...DEFAULT_ENABLED_PROVIDERS];
+    // `null` is a choice of the user, `undefined` a file of an earlier version.
+    const { activeProvider = DEFAULT_ACTIVE_PROVIDER } = preferencesModel;
+    this.activeProvider = activeProvider && PROVIDERS[activeProvider] ? activeProvider : null;
     this.openAIReasoningEffort = preferencesModel.openAIReasoningEffort ?? "";
     this.disableThinking = preferencesModel.disableThinking ?? false;
     this.aiProxyPort = preferencesModel.aiProxyPort ?? null;
     this.savedKeys = preferencesModel.savedKeys ?? [];
     this.environmentKeys = preferencesModel.environmentKeys ?? {};
     this.models = preferencesModel.models ?? [];
-    // Validate the selection against the available models; fall back to the
-    // first entry (replaces the old enum validation).
-    this.selectModel(
-      resolveSelectedModel(this.models, {
-        provider: preferencesModel.selectedProvider,
-        name: preferencesModel.selectedModel,
-      }),
-    );
+    this.selectedModels = preferencesModel.selectedModels ?? { [AIProviders.OPEN_AI]: preferencesModel.selectedModel };
     this.mcpEnabled = preferencesModel.mcpEnabled;
     this.mcpConfiguration = preferencesModel.mcpConfiguration;
     this.secretsRequireApproval = preferencesModel.secretsRequireApproval ?? true;
@@ -270,15 +258,14 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
       openAIBaseUrl: this.openAIBaseUrl,
       anthropicBaseUrl: this.anthropicBaseUrl,
       googleBaseUrl: this.googleBaseUrl,
-      enabledProviders: toJS(this.enabledProviders),
+      activeProvider: this.activeProvider,
       openAIReasoningEffort: this.openAIReasoningEffort,
       disableThinking: this.disableThinking,
       aiProxyPort: this.aiProxyPort,
       aiProxyToken: null,
       savedKeys: toJS(this.savedKeys),
       environmentKeys: toJS(this.environmentKeys),
-      selectedModel: this.selectedModel,
-      selectedProvider: this.selectedProvider,
+      selectedModels: toJS(this.selectedModels),
       models: toJS(this.models),
       mcpEnabled: this.mcpEnabled,
       mcpConfiguration: this.mcpConfiguration,

@@ -12,12 +12,9 @@ declare const classNames: {
   readonly apiKeyRow: "apiKeyRow";
   readonly apiKeyInput: "apiKeyInput";
   readonly modelRow: "modelRow";
-  readonly modelProvider: "modelProvider";
   readonly modelName: "modelName";
   readonly addModelRow: "addModelRow";
-  readonly addModelProvider: "addModelProvider";
   readonly pickerMessage: "pickerMessage";
-  readonly addModelName: "addModelName";
   readonly mcpEnabledLabel: "mcpEnabledLabel";
   readonly mcpConfigurationLabel: "mcpConfigurationLabel";
 };

@@ -58,7 +58,6 @@ const select = (name: string, baseUrl?: string) => {
     preferences().openAIBaseUrl = baseUrl;
   }
   preferences().models = [{ provider: AIProviders.OPEN_AI, name }];
-  preferences().selectedModel = name;
 };
 
 beforeEach(async () => {
@@ -295,7 +294,8 @@ describe("the models of Anthropic", () => {
 
   const selectClaude = async (name: string) => {
     await credentials.set(PROVIDERS[AIProviders.ANTHROPIC].credential, "anthropic-key");
-    preferences().selectModel({ provider: AIProviders.ANTHROPIC, name });
+    preferences().models = [{ provider: AIProviders.ANTHROPIC, name }];
+    preferences().activeProvider = AIProviders.ANTHROPIC;
   };
 
   it("runs the tool loop with the cache and the thinking, which goes back signed, also when it is empty", async () => {
@@ -416,7 +416,8 @@ describe("the models of Google", () => {
       )
       .mockImplementationOnce(async () => answer([{ text: "It is v1.38.0" }]) as never);
     await credentials.set(PROVIDERS[AIProviders.GOOGLE].credential, "google-key");
-    preferences().selectModel({ provider: AIProviders.GOOGLE, name: "gemini-4-carbon" });
+    preferences().models = [{ provider: AIProviders.GOOGLE, name: "gemini-4-carbon" }];
+    preferences().activeProvider = AIProviders.GOOGLE;
     // The nearest effort that the model has.
     preferences().openAIReasoningEffort = "max";
 

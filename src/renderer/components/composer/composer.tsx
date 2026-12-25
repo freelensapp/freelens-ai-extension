@@ -2,7 +2,7 @@ import { Renderer } from "@freelensapp/extensions";
 import { observer } from "mobx-react";
 import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import { BUILTIN_PROMPT_SHORTCUTS, parsePromptShortcuts } from "../../../common/chat/prompt-shortcuts";
-import { isAgentConfigured, usableModels } from "../../../common/provider/chat-readiness";
+import { isAgentConfigured } from "../../../common/provider/chat-readiness";
 import { formatCost } from "../../../common/provider/model-pricing";
 import { PreferencesStore } from "../../../common/store";
 import { getTextMessage } from "../../business/objects/message-object-provider";
@@ -207,8 +207,7 @@ export const Composer = observer(() => {
                 title="Set an API key and add a model in Freelens AI settings."
               />
             )}
-            {/* Another model can have the key that the selected one lacks. */}
-            {usableModels(preferences).length > 0 && (
+            {agentConfigured && (
               <button
                 type="button"
                 className={styles.badge}

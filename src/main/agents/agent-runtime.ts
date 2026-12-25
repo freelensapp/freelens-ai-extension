@@ -11,7 +11,7 @@ import { Main } from "@freelensapp/extensions";
 import { compareStructural, reaction } from "mobx";
 import { checkpointNamespace } from "../../common/agent/checkpoint-namespace";
 import { BridgeErrorCode } from "../../common/bridge/protocol";
-import { PROVIDERS, providerBaseUrl } from "../../common/provider/ai-models";
+import { providerBaseUrl } from "../../common/provider/ai-models";
 import { AgentStateStore, PreferencesStore } from "../../common/store";
 import { BridgeRequestError } from "../bridge/bridge-error";
 import { McpClients } from "../mcp/mcp-clients";
@@ -131,8 +131,8 @@ export class AgentRuntime {
   }
 
   private describeError(error: unknown) {
-    const { selectedProvider } = this.preferencesStore;
-    const baseUrl = PROVIDERS[selectedProvider] ? providerBaseUrl(this.preferencesStore, selectedProvider) : "";
+    const { activeProvider } = this.preferencesStore;
+    const baseUrl = activeProvider ? providerBaseUrl(this.preferencesStore, activeProvider) : "";
     return new Error(describeAgentError(error, baseUrl));
   }
 

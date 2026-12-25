@@ -54,7 +54,6 @@ beforeEach(() => {
   vi.stubEnv("OPENAI_API_KEY", "");
   vi.mocked(Main.Util.fetch).mockReset();
   preferences().models = [{ provider: AIProviders.OPEN_AI, name: "gpt-6.1-sol" }];
-  preferences().selectModel(preferences().models[0]);
 });
 
 afterEach(() => {

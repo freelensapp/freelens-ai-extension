@@ -3,8 +3,7 @@ import * as MobxReact from "mobx-react";
 import * as React from "react";
 import { basePromptToStore, DEFAULT_BASE_PROMPT } from "../../../common/agent/base-prompt";
 import { AIProviders, PROVIDERS, REASONING_EFFORTS } from "../../../common/provider/ai-models";
-import { isAgentConfigured, usableModels } from "../../../common/provider/chat-readiness";
-import { addModel, removeModelAt, resolveSelectedModel } from "../../../common/provider/model-list";
+import { addModel, removeModel } from "../../../common/provider/model-list";
 import { TextEditor } from "../../components/text-editor/text-editor";
 import { ApiKeyField, type ApiKeyFieldProps } from "./api-key-field";
 import { ModelPicker } from "./model-picker";
@@ -96,21 +95,27 @@ const REASONING_EFFORT_OPTIONS: SelectOption<string>[] = [
 
 interface ProviderSectionProps extends ApiKeyFieldProps {
   hint?: string;
-  onChange: (enabled: boolean) => void;
   children?: React.ReactNode;
 }
 
-/** A provider with its switch; its API key, base URL and `children` show while it is turned on. */
-const ProviderSection = observer(({ extension, provider, hint, onChange, children }: ProviderSectionProps) => {
+/**
+ * A provider with its switch; its API key, base URL and `children` show while it is
+ * turned on, which turns off the other ones.
+ */
+const ProviderSection = observer(({ extension, provider, hint, children }: ProviderSectionProps) => {
   const preferencesStore = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
   const { label, baseUrlPreference, defaultBaseUrl } = PROVIDERS[provider];
-  const enabled = preferencesStore.enabledProviders.includes(provider);
+  const enabled = preferencesStore.activeProvider === provider;
 
   return (
     <div className={styles.provider}>
       <div className={styles.providerHeader}>
         <span className={styles.providerName}>{label}</span>
-        <Switch aria-label={`Use ${label}`} checked={enabled} onChange={onChange} />
+        <Switch
+          aria-label={`Use ${label}`}
+          checked={enabled}
+          onChange={(checked: boolean) => (preferencesStore.activeProvider = checked ? provider : null)}
+        />
       </div>
       {hint && <div className={styles.hint}>{hint}</div>}
       {enabled && (
@@ -133,11 +138,7 @@ const ProviderSection = observer(({ extension, provider, hint, onChange, childre
 export const PreferencesPage = observer(({ extension }: { extension: Renderer.LensExtension }) => {
   const preferencesStore: PreferencesStore = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
 
-  const { enabledProviders } = preferencesStore;
-  const [pickedProvider, setPickedProvider] = useState<AIProviders>();
-  // Undefined while every provider is turned off.
-  const newModelProvider =
-    pickedProvider && enabledProviders.includes(pickedProvider) ? pickedProvider : enabledProviders[0];
+  const { activeProvider } = preferencesStore;
 
   const customAgentRulesField = useStoreValueOnBlur(
     () => preferencesStore.customAgentRules,
@@ -165,45 +166,17 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
     },
   );
 
-  const enableProvider = (provider: AIProviders, enabled: boolean) => {
-    preferencesStore.setProviderEnabled(provider, enabled);
-    if (enabled) {
-      // Its models are what the user adds next.
-      setPickedProvider(provider);
-    }
-  };
-
-  const handleAddModel = (provider: AIProviders, name: string) => {
-    preferencesStore.models = addModel(preferencesStore.models, provider, name);
-    if (isAgentConfigured(preferencesStore)) {
-      return;
-    }
-    // A model that can be used takes the place of one that cannot. The first model is
-    // selected before its key is saved too, or none would be once it is.
-    const { models, selection } = preferencesStore;
-    preferencesStore.selectModel(usableModels(preferencesStore).at(-1) ?? selection ?? models.at(-1));
-  };
-
-  const removeModel = (index: number) => {
-    preferencesStore.models = removeModelAt(preferencesStore.models, index);
-    // If the selected model is gone, fall back to a valid one, or to none when the
-    // list is empty.
-    const { models, selectedProvider: provider, selectedModel: name } = preferencesStore;
-    preferencesStore.selectModel(resolveSelectedModel(models, { provider, name }));
-  };
-
   return (
     <>
       <div className={styles.sectionTitle}>Providers</div>
       <div className={styles.sectionHint}>
-        Turn on each provider whose models you use, and set its API key. The chat does not offer the models of a
-        provider that is turned off; its key stays saved.
+        One provider is used at a time: turning one on turns off the others. Each keeps its API key, its base URL and
+        its models.
       </div>
       <ProviderSection
         extension={extension}
         provider={AIProviders.OPEN_AI}
         hint="OpenAI itself, or any endpoint with an OpenAI-compatible API, such as LiteLLM or Ollama."
-        onChange={(enabled) => enableProvider(AIProviders.OPEN_AI, enabled)}
       >
         <div className={styles.label}>Disable thinking mode</div>
         <div className={styles.hint}>
@@ -218,53 +191,40 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
           onChange={(checked: boolean) => (preferencesStore.disableThinking = checked)}
         />
       </ProviderSection>
-      <ProviderSection
-        extension={extension}
-        provider={AIProviders.ANTHROPIC}
-        onChange={(enabled) => enableProvider(AIProviders.ANTHROPIC, enabled)}
-      />
-      <ProviderSection
-        extension={extension}
-        provider={AIProviders.GOOGLE}
-        onChange={(enabled) => enableProvider(AIProviders.GOOGLE, enabled)}
-      />
+      <ProviderSection extension={extension} provider={AIProviders.ANTHROPIC} />
+      <ProviderSection extension={extension} provider={AIProviders.GOOGLE} />
 
       <HorizontalLine />
 
       <div className={styles.sectionTitle}>Models</div>
-      <div className={styles.sectionHint}>
-        The models offered in the chat. Add them from the list of their provider, or type a name.
-      </div>
-      {preferencesStore.models.map((model, index) => (
-        <div key={`${model.provider}/${model.name}`} className={styles.modelRow}>
-          <span className={styles.modelProvider}>
-            {PROVIDERS[model.provider]?.label ?? model.provider}
-            {!enabledProviders.includes(model.provider) && " (off)"}
-          </span>
-          <span className={styles.modelName}>{model.name}</span>
-          <Icon material="delete" small interactive tooltip="Remove model" onClick={() => removeModel(index)} />
-        </div>
-      ))}
-      {newModelProvider ? (
-        <div className={styles.addModelRow}>
-          <div className={styles.addModelProvider}>
-            <Select
-              options={enabledProviders.map((provider) => ({ value: provider, label: PROVIDERS[provider].label }))}
-              value={newModelProvider}
-              onChange={(option: SelectOption<AIProviders> | null) => setPickedProvider(option?.value)}
-              themeName="lens"
-            />
+      {activeProvider ? (
+        <>
+          <div className={styles.sectionHint}>
+            The models of {PROVIDERS[activeProvider].label} that the chat offers. Add them from the list of the
+            provider, or type a name.
           </div>
-          <div className={styles.addModelName}>
+          {preferencesStore.offeredModels.map((model) => (
+            <div key={model.name} className={styles.modelRow}>
+              <span className={styles.modelName}>{model.name}</span>
+              <Icon
+                material="delete"
+                small
+                interactive
+                tooltip="Remove model"
+                onClick={() => (preferencesStore.models = removeModel(preferencesStore.models, model))}
+              />
+            </div>
+          ))}
+          <div className={styles.addModelRow}>
             <ModelPicker
-              key={newModelProvider}
-              provider={newModelProvider}
-              onPick={(name) => handleAddModel(newModelProvider, name)}
+              key={activeProvider}
+              provider={activeProvider}
+              onPick={(name) => (preferencesStore.models = addModel(preferencesStore.models, activeProvider, name))}
             />
           </div>
-        </div>
+        </>
       ) : (
-        <div className={styles.hint}>Turn on a provider to add its models.</div>
+        <div className={styles.sectionHint}>Turn on a provider to add its models.</div>
       )}
       <div className={styles.label}>Reasoning effort</div>
       <div className={styles.hint}>
