@@ -79,7 +79,7 @@ export const ToolLine = ({ call, active }: ToolLineProps) => {
           <div className={styles.toolName}>{toolName}</div>
           <div className={styles.sectionLabel}>Input</div>
           <CodeBlock language="yaml">{input}</CodeBlock>
-          {result !== undefined && (
+          {result !== undefined && outcome !== "denied" && (
             <>
               <div className={styles.sectionLabel}>Result</div>
               <CodeBlock language={outcome === "error" || PLAIN_TEXT_RESULTS.includes(toolName) ? "text" : "yaml"}>

@@ -56,6 +56,15 @@ describe("ToolLine", () => {
     expect(state()).toBe("Denied");
   });
 
+  it("shows no result of a denied call, which never ran", () => {
+    render(<ToolLine call={call({ outcome: "denied", result: "" })} active={false} />);
+
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+
+    expect(screen.getByText("Input")).toBeDefined();
+    expect(screen.queryByText("Result")).toBeNull();
+  });
+
   it("shows a tool of an MCP server by its own name", () => {
     render(<ToolLine call={call({ toolName: "pods_list", summary: "" })} active />);
 
