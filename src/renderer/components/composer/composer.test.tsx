@@ -23,18 +23,21 @@ vi.mock("../../business/bridge/bridge-client", () => ({
 
 const preferences = () => PreferencesStore.getInstanceOrCreate<PreferencesStore>();
 const extension = { navigateToPreferences: vi.fn() };
+const gpt = { provider: AIProviders.OPEN_AI, name: "gpt-5.5" };
 
 let consoleError: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  preferences().models = [gpt, { ...gpt, name: "gpt-5.4" }];
+  preferences().selectModel(gpt);
   preferences().savedKeys = [AIProviders.OPEN_AI];
   preferences().aiProxyPort = 4321;
   vi.mocked(getFromBridge).mockImplementation(async (path) =>
     path === "/agent/tools"
       ? { tools: [{ name: "freelens_resources", description: "Lists resources" }] }
       : {
-          [modelKey(preferences().selection!)]: { inputCostPerToken: 1, outputCostPerToken: 1, maxInputTokens: 1000 },
+          [modelKey(gpt)]: { inputCostPerToken: 1, outputCostPerToken: 1, maxInputTokens: 1000 },
         },
   );
   vi.mocked(postToBridge).mockResolvedValue({});
@@ -217,6 +220,15 @@ describe("Composer", () => {
     fireEvent.click(button(/^Model: /));
 
     expect(within(screen.getByRole("dialog")).queryByRole("option", { name: /Anthropic/ })).toBeNull();
+  });
+
+  it("offers no model until one is added", async () => {
+    preferences().models = [];
+    preferences().selectModel(undefined);
+    await renderComposer();
+
+    expect(button("Configure agent")).toBeDefined();
+    expect(screen.queryByRole("button", { name: /^Model/ })).toBeNull();
   });
 
   it("leads to the preferences while no agent is configured", async () => {

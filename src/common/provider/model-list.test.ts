@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AIProviders, type CustomModel, DEFAULT_MODELS } from "./ai-models";
+import { AIProviders, type CustomModel } from "./ai-models";
 import { addModel, hasModel, normalizeModelName, removeModelAt, resolveSelectedModel } from "./model-list";
 
 const models = (): CustomModel[] => [
@@ -78,7 +78,6 @@ describe("resolveSelectedModel", () => {
 
   it("falls back to the first model when the selection is missing", () => {
     expect(resolveSelectedModel(models(), { provider: OPEN_AI, name: "removed-model" })?.name).toBe("gpt-5.5");
-    expect(resolveSelectedModel([...DEFAULT_MODELS], { name: "" })).toBe(DEFAULT_MODELS[0]);
   });
 
   it("finds none in an empty list", () => {

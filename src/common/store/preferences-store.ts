@@ -1,12 +1,11 @@
 import { Common } from "@freelensapp/extensions";
 import { makeObservable, observable, runInAction, toJS } from "mobx";
-import { AIProviders, type CustomModel, DEFAULT_MODELS, PROVIDERS } from "../provider/ai-models";
+import { AIProviders, type CustomModel, PROVIDERS } from "../provider/ai-models";
 import { resolveSelectedModel } from "../provider/model-list";
 
 import type { PermissionMode } from "../agent/permission-mode";
 import type { MessageObject } from "../objects/message-object";
 
-const DEFAULT_SELECTED_MODEL = DEFAULT_MODELS[0]?.name ?? "";
 const DEFAULT_OPENAI_BASE_URL = PROVIDERS[AIProviders.OPEN_AI].defaultBaseUrl;
 const DEFAULT_ANTHROPIC_BASE_URL = PROVIDERS[AIProviders.ANTHROPIC].defaultBaseUrl;
 const DEFAULT_GOOGLE_BASE_URL = PROVIDERS[AIProviders.GOOGLE].defaultBaseUrl;
@@ -81,9 +80,10 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
   environmentKeys: Partial<Record<AIProviders, string>> = {};
   // The selected model: its name, empty for none, and its provider. Set both with
   // `selectModel()`.
-  selectedModel: string = DEFAULT_SELECTED_MODEL;
+  selectedModel: string = "";
   selectedProvider: AIProviders = AIProviders.OPEN_AI;
-  models: CustomModel[] = [...DEFAULT_MODELS];
+  // Empty until the user adds one: a list in the code would be out of date soon.
+  models: CustomModel[] = [];
   mcpEnabled: boolean = false;
   mcpConfiguration: string = "";
   // When enabled, reading the values of Secrets goes through the approval gate:
@@ -132,8 +132,8 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
         aiProxyToken: null,
         savedKeys: [],
         environmentKeys: {},
-        selectedModel: DEFAULT_SELECTED_MODEL,
-        models: [...DEFAULT_MODELS],
+        selectedModel: "",
+        models: [],
         mcpEnabled: false,
         secretsRequireApproval: true,
         podLogsRequireApproval: true,
@@ -229,7 +229,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
     this.aiProxyPort = preferencesModel.aiProxyPort ?? null;
     this.savedKeys = preferencesModel.savedKeys ?? [];
     this.environmentKeys = preferencesModel.environmentKeys ?? {};
-    this.models = preferencesModel.models?.length ? preferencesModel.models : [...DEFAULT_MODELS];
+    this.models = preferencesModel.models ?? [];
     // Validate the selection against the available models; fall back to the
     // first entry (replaces the old enum validation).
     this.selectModel(

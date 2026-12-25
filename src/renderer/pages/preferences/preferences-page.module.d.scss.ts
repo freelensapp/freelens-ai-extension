@@ -18,7 +18,6 @@ declare const classNames: {
   readonly addModelProvider: "addModelProvider";
   readonly pickerMessage: "pickerMessage";
   readonly addModelName: "addModelName";
-  readonly resetModels: "resetModels";
   readonly mcpEnabledLabel: "mcpEnabledLabel";
   readonly mcpConfigurationLabel: "mcpConfigurationLabel";
 };

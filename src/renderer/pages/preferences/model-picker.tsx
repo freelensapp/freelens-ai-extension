@@ -34,7 +34,7 @@ export const ModelPicker = observer(({ provider, onPick }: ModelPickerProps) => 
   const [typed, setTyped] = useState("");
   // The answers can come in another order than the menu was opened in.
   const lastRequest = useRef(0);
-  const { label, exampleModel } = PROVIDERS[provider];
+  const { label } = PROVIDERS[provider];
 
   const discover = async () => {
     const request = ++lastRequest.current;
@@ -68,7 +68,7 @@ export const ModelPicker = observer(({ provider, onPick }: ModelPickerProps) => 
   return (
     <Select
       aria-label="Model to add"
-      placeholder={`Choose a model, or type a name, e.g. ${exampleModel}`}
+      placeholder="Choose a model, or type its name"
       options={options}
       isLoading={loading}
       onMenuOpen={() => void discover()}

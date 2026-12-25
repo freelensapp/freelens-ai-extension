@@ -166,15 +166,17 @@ describe("PreferencesPage", () => {
     toggle("Anthropic");
     expect(store().toJSON().enabledProviders).toEqual([AIProviders.OPEN_AI, AIProviders.ANTHROPIC]);
     expect(keyField("Anthropic")).not.toBeNull();
-    expect(screen.getByPlaceholderText(/type a name, e\.g\. claude-opus-5-6$/)).toBeDefined();
+    addByName("new-claude");
+    expect(store().models.at(-1)).toEqual({ provider: AIProviders.ANTHROPIC, name: "new-claude" });
 
     toggle("Anthropic");
     expect(keyField("Anthropic")).toBeNull();
     expect(store().toJSON().savedKeys).toEqual([AIProviders.ANTHROPIC]);
-    expect(screen.getByPlaceholderText(/type a name, e\.g\. gpt-6\.1-sol$/)).toBeDefined();
+    addByName("new-gpt");
+    expect(store().models.at(-1)).toEqual({ provider: AIProviders.OPEN_AI, name: "new-gpt" });
 
     toggle("OpenAI");
-    expect(screen.getAllByText("OpenAI (off)")).toHaveLength(store().models.length);
+    expect(screen.getAllByText("OpenAI (off)")).toHaveLength(1);
     expect(screen.getByText("Turn on a provider to add its models.")).toBeDefined();
     expect(consoleError).not.toHaveBeenCalled();
   });
@@ -194,8 +196,19 @@ describe("PreferencesPage", () => {
     });
   });
 
-  it("falls back to another model when the selected one is removed", () => {
-    const [first, second] = store().models;
+  it("selects the first model that is added, also before the key is saved", () => {
+    render(<PreferencesPage extension={extension} />);
+    expect(store().selection).toBeUndefined();
+
+    addByName("first");
+    addByName("second");
+
+    expect(store().selection).toEqual({ provider: AIProviders.OPEN_AI, name: "first" });
+  });
+
+  it("falls back to another model when the selected one is removed, and to none after the last one", () => {
+    const [first, second] = ["first", "second"].map((name) => ({ provider: AIProviders.OPEN_AI, name }));
+    store().models = [first, second];
     store().selectModel(first);
     render(<PreferencesPage extension={extension} />);
 
@@ -203,5 +216,11 @@ describe("PreferencesPage", () => {
 
     expect(store().models.map((model) => model.name)).not.toContain(first.name);
     expect(store().selectedModel).toBe(second.name);
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove model" }));
+    expect(store().selection).toBeUndefined();
+    // An empty list stays empty when it is loaded again.
+    store().fromStore(store().toJSON());
+    expect(store().models).toEqual([]);
   });
 });

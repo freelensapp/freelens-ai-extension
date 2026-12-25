@@ -1061,10 +1061,10 @@ store; there is no hardcoded model enum. What `PreferencesStore` needs lives in
 - `ai-models.ts` — the `AIProviders` enum, the table `PROVIDERS` (the label, the
   credential and the environment variables of the key, the preference of the base
   URL and its default), which every part that depends on the provider reads, the
-  `CustomModel` type (`{ provider, name }`), the seed list `DEFAULT_MODELS`
-  (the flagship models of the OpenAI API: `gpt-6.1-sol`, the initial
-  selection, `gpt-6-astra`, `gpt-6.1-terra`, `gpt-6-luna`), and
-  `DEFAULT_OPENAI_BASE_URL`.
+  `CustomModel` type (`{ provider, name }`), and `DEFAULT_OPENAI_BASE_URL`. No model
+  is named there, not even as an example of the preferences: it would be out of date
+  soon. The list is empty until the user adds a model, and stays empty when the last
+  one is removed.
 - `model-list.ts` — pure helpers for the editable list (trim, dedupe, remove,
   `resolveSelectedModel` selection fallback). A model is its provider and its
   name, as a gateway can have the name of a model of Anthropic: compare with

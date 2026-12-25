@@ -75,12 +75,11 @@ afterEach(() => {
 
 describe("useModelProvider().getModel", () => {
   it("throws without a selected model", async () => {
-    preferences().selectedModel = "";
-
     await expect(getModel()).rejects.toThrow("No model selected.");
   });
 
   it("throws without a key", async () => {
+    select("gpt-5.5");
     await credentials.delete(OPENAI_KEY_CREDENTIAL);
 
     await expect(getModel()).rejects.toThrow("No API key of OpenAI configured.");

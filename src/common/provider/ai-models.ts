@@ -25,7 +25,6 @@ export interface ProviderInfo {
   // The field of the preferences with the base URL, and its default.
   baseUrlPreference: "openAIBaseUrl" | "anthropicBaseUrl" | "googleBaseUrl";
   defaultBaseUrl: string;
-  exampleModel: string;
   // What the public price list puts before the names of the provider's models.
   priceListPrefix: string;
 }
@@ -39,7 +38,6 @@ export const PROVIDERS: Record<AIProviders, ProviderInfo> = {
     environment: ["OPENAI_API_KEY"],
     baseUrlPreference: "openAIBaseUrl",
     defaultBaseUrl: DEFAULT_OPENAI_BASE_URL,
-    exampleModel: "gpt-6.1-sol",
     priceListPrefix: "",
   },
   [AIProviders.ANTHROPIC]: {
@@ -48,7 +46,6 @@ export const PROVIDERS: Record<AIProviders, ProviderInfo> = {
     environment: ["ANTHROPIC_API_KEY"],
     baseUrlPreference: "anthropicBaseUrl",
     defaultBaseUrl: "https://api.anthropic.com/v1",
-    exampleModel: "claude-opus-5-6",
     priceListPrefix: "",
   },
   [AIProviders.GOOGLE]: {
@@ -58,7 +55,6 @@ export const PROVIDERS: Record<AIProviders, ProviderInfo> = {
     environment: ["GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY", "GOOGLE_API_KEY"],
     baseUrlPreference: "googleBaseUrl",
     defaultBaseUrl: "https://generativelanguage.googleapis.com/v1beta",
-    exampleModel: "gemini-4-carbon",
     priceListPrefix: "gemini/",
   },
 };
@@ -74,14 +70,3 @@ export const providerBaseUrl = (
 // The reasoning efforts the preferences offer, values of the `reasoning` setting
 // of the AI SDK, which each of its providers translates for its models.
 export const REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
-
-// Initial, editable list of models: the flagship models of the OpenAI API.
-// Users can remove these and add their own. The first one is the initial
-// selection: GPT-6.1 Sol, the balance of capability and cost, rather than the
-// five times dearer GPT-6 Astra.
-export const DEFAULT_MODELS: CustomModel[] = [
-  { provider: AIProviders.OPEN_AI, name: "gpt-6.1-sol" },
-  { provider: AIProviders.OPEN_AI, name: "gpt-6-astra" },
-  { provider: AIProviders.OPEN_AI, name: "gpt-6.1-terra" },
-  { provider: AIProviders.OPEN_AI, name: "gpt-6-luna" },
-];

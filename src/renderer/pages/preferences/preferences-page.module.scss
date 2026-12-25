@@ -82,7 +82,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 8px;
+  margin: 8px 0 12px;
 }
 
 .addModelProvider {
@@ -100,10 +100,6 @@
 
 .addModelName {
   flex: 1;
-}
-
-.resetModels {
-  margin-top: 8px;
 }
 
 .mcpEnabledLabel {

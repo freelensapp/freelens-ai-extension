@@ -2,7 +2,7 @@ import { Renderer } from "@freelensapp/extensions";
 import * as MobxReact from "mobx-react";
 import * as React from "react";
 import { basePromptToStore, DEFAULT_BASE_PROMPT } from "../../../common/agent/base-prompt";
-import { AIProviders, DEFAULT_MODELS, PROVIDERS, REASONING_EFFORTS } from "../../../common/provider/ai-models";
+import { AIProviders, PROVIDERS, REASONING_EFFORTS } from "../../../common/provider/ai-models";
 import { isAgentConfigured, usableModels } from "../../../common/provider/chat-readiness";
 import { addModel, removeModelAt, resolveSelectedModel } from "../../../common/provider/model-list";
 import { TextEditor } from "../../components/text-editor/text-editor";
@@ -76,7 +76,7 @@ function useStoreValueOnBlur(read: () => string, commit: (next: string) => void)
 }
 
 const {
-  Component: { Button, Icon, Input, Select, Switch, HorizontalLine },
+  Component: { Icon, Input, Select, Switch, HorizontalLine },
 } = Renderer;
 
 type SelectOption<T> = Renderer.Component.SelectOption<T>;
@@ -175,29 +175,21 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
 
   const handleAddModel = (provider: AIProviders, name: string) => {
     preferencesStore.models = addModel(preferencesStore.models, provider, name);
-    // The default model is one of OpenAI, of no use to those who have the key of
-    // another provider only.
-    const usable = usableModels(preferencesStore);
-    if (!isAgentConfigured(preferencesStore) && usable.length > 0) {
-      preferencesStore.selectModel(usable.at(-1));
+    if (isAgentConfigured(preferencesStore)) {
+      return;
     }
-  };
-
-  // If the selected model is gone, fall back to a valid one, or to none when the
-  // list is empty.
-  const validateSelection = () => {
-    const { models, selectedProvider: provider, selectedModel: name } = preferencesStore;
-    preferencesStore.selectModel(resolveSelectedModel(models, { provider, name }));
+    // A model that can be used takes the place of one that cannot. The first model is
+    // selected before its key is saved too, or none would be once it is.
+    const { models, selection } = preferencesStore;
+    preferencesStore.selectModel(usableModels(preferencesStore).at(-1) ?? selection ?? models.at(-1));
   };
 
   const removeModel = (index: number) => {
     preferencesStore.models = removeModelAt(preferencesStore.models, index);
-    validateSelection();
-  };
-
-  const resetModels = () => {
-    preferencesStore.models = [...DEFAULT_MODELS];
-    validateSelection();
+    // If the selected model is gone, fall back to a valid one, or to none when the
+    // list is empty.
+    const { models, selectedProvider: provider, selectedModel: name } = preferencesStore;
+    preferencesStore.selectModel(resolveSelectedModel(models, { provider, name }));
   };
 
   return (
@@ -241,7 +233,7 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
 
       <div className={styles.sectionTitle}>Models</div>
       <div className={styles.sectionHint}>
-        The models offered in the chat. Choose others from the list of their provider, or type a name.
+        The models offered in the chat. Add them from the list of their provider, or type a name.
       </div>
       {preferencesStore.models.map((model, index) => (
         <div key={`${model.provider}/${model.name}`} className={styles.modelRow}>
@@ -274,9 +266,6 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
       ) : (
         <div className={styles.hint}>Turn on a provider to add its models.</div>
       )}
-      <div className={styles.resetModels}>
-        <Button plain label="Reset to defaults" onClick={resetModels} />
-      </div>
       <div className={styles.label}>Reasoning effort</div>
       <div className={styles.hint}>
         Applied to the models of Anthropic and Google, and to the reasoning models of OpenAI (o-series, gpt-5.x,
