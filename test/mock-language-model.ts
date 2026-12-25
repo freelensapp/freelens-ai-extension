@@ -36,7 +36,7 @@ export const toolCallPart = (
 ): LanguageModelV4StreamPart => ({ type: "tool-call", toolCallId, toolName, input: JSON.stringify(input) });
 
 export const finishPart = (
-  reason: "stop" | "tool-calls",
+  reason: "stop" | "tool-calls" | "content-filter",
   callUsage: LanguageModelV4Usage = usage(10, 5),
 ): LanguageModelV4StreamPart => ({
   type: "finish",

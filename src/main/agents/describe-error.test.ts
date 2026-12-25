@@ -25,7 +25,7 @@ describe("describeAgentError", () => {
     const error = Object.assign(new Error("429 Too Many Requests"), { status: 429 });
 
     expect(describeAgentError(error, BASE_URL)).toBe(
-      "Gemini is temporarily overloaded (high demand). Please retry in a few seconds.",
+      `The AI endpoint ${BASE_URL} is overloaded or limits your requests. Please retry in a few seconds. Original error: 429 Too Many Requests`,
     );
   });
 

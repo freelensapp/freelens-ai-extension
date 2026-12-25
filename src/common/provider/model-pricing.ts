@@ -7,17 +7,20 @@ import type { TokenUsage } from "../service/token-usage";
 
 // Per-token costs (in USD) and context limits for a single model. All costs are
 // per single token, matching the LiteLLM data shape. `cachedInputCostPerToken`
-// is the discounted price charged for prompt-cache reads; when a model does not
-// advertise one, callers fall back to the full input price.
+// is the discounted price charged for prompt-cache reads, and
+// `cacheWriteCostPerToken` the one of prompt-cache writes, which is above the input
+// price where a provider charges for them; when a model does not advertise one,
+// callers fall back to the full input price.
 export interface ModelPricing {
   inputCostPerToken: number;
   cachedInputCostPerToken?: number;
+  cacheWriteCostPerToken?: number;
   outputCostPerToken: number;
   maxInputTokens?: number;
   maxOutputTokens?: number;
 }
 
-// Map of model name => pricing. Only models we found prices for are present.
+// Map of model => pricing: by name as a source has it, by `modelKey()` for the chat. Only models we found prices for are present.
 export type ModelPricingMap = Record<string, ModelPricing>;
 
 const toCost = (value: unknown): number | undefined =>
@@ -33,6 +36,7 @@ interface LiteLLMModelInfoLike {
   input_cost_per_token?: unknown;
   output_cost_per_token?: unknown;
   cache_read_input_token_cost?: unknown;
+  cache_creation_input_token_cost?: unknown;
   max_input_tokens?: unknown;
   max_output_tokens?: unknown;
 }
@@ -59,6 +63,7 @@ export const parseModelInfo = (info: unknown): ModelPricing | null => {
     inputCostPerToken: inputCostPerToken ?? 0,
     outputCostPerToken: outputCostPerToken ?? 0,
     cachedInputCostPerToken: toCost(record.cache_read_input_token_cost),
+    cacheWriteCostPerToken: toCost(record.cache_creation_input_token_cost),
     maxInputTokens: toLimit(record.max_input_tokens),
     maxOutputTokens: toLimit(record.max_output_tokens),
   };
@@ -122,40 +127,24 @@ export const parseModelInfoResponse = (json: unknown): ModelPricingMap => {
 };
 
 /**
- * Build the pricing map for exactly the configured model names, preferring the
- * primary source (the endpoint's `/model/info`) over the fallback (the public
- * LiteLLM price list) for each name. Only names we found a price for end up in
- * the result, so an absent model simply has no cost shown.
- */
-export const buildModelPricingMap = (
-  modelNames: string[],
-  primary: ModelPricingMap,
-  fallback: ModelPricingMap,
-): ModelPricingMap => {
-  const map: ModelPricingMap = {};
-  for (const name of modelNames) {
-    const pricing = primary[name] ?? fallback[name];
-    if (pricing) {
-      map[name] = pricing;
-    }
-  }
-  return map;
-};
-
-/**
  * Compute the session cost (USD) for a model's pricing and the running token
- * totals. Cached input tokens are billed at the discounted cache-read price and
- * are excluded from the full-priced input tokens, matching:
- *   input_price * (input - cached) + cached_input_price * cached + output_price * output
- * When the model advertises no cache-read price, cached tokens fall back to the
- * full input price.
+ * totals. The input tokens read from the prompt cache and written to it have their
+ * own prices and are excluded from the full-priced ones, matching:
+ *   input_price * (input - cached - written) + cached_input_price * cached
+ *     + cache_write_price * written + output_price * output
+ * A price that the model does not advertise falls back to the full input price.
  */
 export const computeSessionCost = (usage: TokenUsage, pricing: ModelPricing): number => {
   const cached = Math.min(usage.cached, usage.input);
-  const uncachedInput = Math.max(0, usage.input - cached);
-  const cachedPrice = pricing.cachedInputCostPerToken ?? pricing.inputCostPerToken;
+  const written = Math.min(usage.cacheWrite ?? 0, usage.input - cached);
+  const plainInput = Math.max(0, usage.input - cached - written);
 
-  return uncachedInput * pricing.inputCostPerToken + cached * cachedPrice + usage.output * pricing.outputCostPerToken;
+  return (
+    plainInput * pricing.inputCostPerToken +
+    cached * (pricing.cachedInputCostPerToken ?? pricing.inputCostPerToken) +
+    written * (pricing.cacheWriteCostPerToken ?? pricing.inputCostPerToken) +
+    usage.output * pricing.outputCostPerToken
+  );
 };
 
 /**

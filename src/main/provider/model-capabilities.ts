@@ -53,3 +53,19 @@ const DSML_TOOL_CALL_PATTERNS: RegExp[] = [/deepseek/i];
 
 export const emitsDsmlToolCalls = (modelName: string): boolean =>
   DSML_TOOL_CALL_PATTERNS.some((pattern) => pattern.test(modelName));
+
+// Claude models before 4.6, which think within a budget of tokens, or not at all,
+// and refuse adaptive thinking. The names can end with a date, and have a prefix of
+// the vendor on a gateway; the catalogue of the AI SDK knows neither, nor the older
+// models. A newer model that nobody has listed yet counts as adaptive.
+export const lacksAdaptiveThinking = (modelName: string): boolean =>
+  /claude-(\d|[a-z]+-4(?![-.]([6-9]|\d\d)(?!\d)))/i.test(modelName);
+
+// Claude models that check, when their thinking comes back, that nothing before it
+// has changed: Opus, Sonnet and Haiku since 5.5, Fable and Mythos since 5.1.
+export const bindsThinkingToHistory = (modelName: string): boolean =>
+  /claude-[a-z]+-(5[-.][1-9]|[6-9])(?!\d)/i.test(modelName);
+
+// Gemini models that think, and return a summary of it when they are asked to. An
+// older one, or a Gemma, refuses the request for it.
+export const showsThoughts = (modelName: string): boolean => /gemini-(?!1|2\.0)/i.test(modelName);

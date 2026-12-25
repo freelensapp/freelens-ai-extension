@@ -53,7 +53,7 @@ const chatPageUrl = `/extension/${sanitizedExtensionId}/ai-extension-main-page`;
 // The title and the label of the first input of the extension's
 // `appPreferences` entry.
 const preferencesTitle = "Freelens AI Settings";
-const preferencesInputLabel = "API key";
+const preferencesInputLabel = "OpenAI API key";
 
 // The placeholder of the chat's composer.
 const composerPlaceholder = "Write a message about this cluster...";
@@ -568,7 +568,7 @@ export async function openExtensionPreferences({ window }: AppSession) {
   );
 
   await page.getByText(preferencesTitle, { exact: true }).waitFor(viewTimeout);
-  await page.getByText(preferencesInputLabel, { exact: true }).waitFor(viewTimeout);
+  await page.getByRole("group", { name: preferencesInputLabel, exact: true }).waitFor(viewTimeout);
 }
 
 /**
@@ -852,8 +852,10 @@ export async function setModelPreferences(session: AppSession, endpoint: ModelEn
 
   const { window } = session;
 
-  const noKeySaved = window.getByText(/^No API key is saved\./);
-  const keySaved = window.getByText(/^An API key is saved, encrypted\./);
+  // Every provider has such a field.
+  const keyField = window.getByRole("group", { name: preferencesInputLabel, exact: true });
+  const noKeySaved = keyField.getByText(/^No API key is saved\./);
+  const keySaved = keyField.getByText(/^An API key is saved, encrypted\./);
   const keyInput = window.getByPlaceholder(apiKeyPlaceholder, { exact: true });
 
   console.log(endpoint ? `set the endpoint ${endpoint.baseUrl} and the model ${endpoint.model}` : "remove the API key");
@@ -861,7 +863,7 @@ export async function setModelPreferences(session: AppSession, endpoint: ModelEn
 
   if (!endpoint) {
     if (await keySaved.isVisible()) {
-      await window.getByRole("button", { name: "Remove API key", exact: true }).click();
+      await keyField.getByRole("button", { name: "Remove API key", exact: true }).click();
       await noKeySaved.waitFor(viewTimeout);
     }
 
@@ -869,7 +871,7 @@ export async function setModelPreferences(session: AppSession, endpoint: ModelEn
   }
 
   await keyInput.fill(endpoint.apiKey);
-  await window.getByRole("button", { name: "Save API key", exact: true }).click();
+  await keyField.getByRole("button", { name: "Save API key", exact: true }).click();
   await keySaved.waitFor(viewTimeout);
 
   await window.getByPlaceholder(baseUrlPlaceholder, { exact: true }).fill(endpoint.baseUrl);

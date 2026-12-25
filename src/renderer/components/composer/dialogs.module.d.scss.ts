@@ -6,6 +6,7 @@ declare const classNames: {
   readonly toolDescription: "toolDescription";
   readonly model: "model";
   readonly modelName: "modelName";
+  readonly modelProvider: "modelProvider";
   readonly check: "check";
   readonly noCheck: "noCheck";
   readonly link: "link";

@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_BASE_PROMPT } from "../../../common/agent/base-prompt";
-import { AIProviders, PROVIDER_LABELS } from "../../../common/provider/ai-models";
+import { AIProviders, PROVIDERS } from "../../../common/provider/ai-models";
 import { PreferencesStore } from "../../../common/store";
 import { PreferencesPage } from "./preferences-page";
 
@@ -25,8 +25,8 @@ afterEach(() => {
 
 const store = () => PreferencesStore.getInstanceOrCreate<PreferencesStore>();
 
-// The Select stand-ins in the order of the page: the reasoning effort, then the
-// provider of a new model.
+// The Select stand-ins in the order of the page: the provider of a new model, then
+// the reasoning effort.
 const selects = () => screen.getAllByTestId("select");
 
 // The stand-in of the Switch passes its label on as an attribute.
@@ -115,28 +115,57 @@ describe("PreferencesPage", () => {
   it("sets the reasoning effort from the option picked, and back to the default when cleared", () => {
     render(<PreferencesPage extension={extension} />);
 
-    fireEvent.click(within(selects()[0]).getByRole("button", { name: "High" }));
+    fireEvent.click(within(selects()[1]).getByRole("button", { name: "High" }));
     expect(store().openAIReasoningEffort).toBe("high");
 
-    fireEvent.click(within(selects()[0]).getByRole("button", { name: "Clear" }));
+    fireEvent.click(within(selects()[1]).getByRole("button", { name: "Clear" }));
     expect(store().openAIReasoningEffort).toBe("");
   });
 
   it("adds a model of the provider picked, and keeps OpenAI when the provider is cleared", () => {
     render(<PreferencesPage extension={extension} />);
 
-    fireEvent.click(within(selects()[1]).getByRole("button", { name: "Clear" }));
+    fireEvent.click(within(selects()[0]).getByRole("button", { name: "Clear" }));
     fireEvent.change(screen.getByPlaceholderText("Model name, e.g. gpt-6.1-sol"), { target: { value: " o4-mini " } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
     expect(store().models.at(-1)).toEqual({ provider: AIProviders.OPEN_AI, name: "o4-mini" });
     expect(screen.getByText("o4-mini")).toBeDefined();
-    expect(screen.getAllByText(PROVIDER_LABELS[AIProviders.OPEN_AI]).length).toBeGreaterThan(1);
+    expect(screen.getAllByText(PROVIDERS[AIProviders.OPEN_AI].label).length).toBeGreaterThan(1);
+  });
+
+  it("selects an added model that can be used when the selected one cannot", () => {
+    store().savedKeys = [AIProviders.ANTHROPIC];
+    render(<PreferencesPage extension={extension} />);
+
+    fireEvent.click(within(selects()[0]).getByRole("button", { name: "Anthropic" }));
+    const name = screen.getByPlaceholderText("Model name, e.g. claude-opus-5-6");
+    fireEvent.change(name, { target: { value: "claude-opus-5-6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(store().selection).toEqual({ provider: AIProviders.ANTHROPIC, name: "claude-opus-5-6" });
+
+    fireEvent.change(name, { target: { value: "claude-haiku-5-5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(store().selectedModel).toBe("claude-opus-5-6");
+  });
+
+  it("saves the base URL of each provider on its own", () => {
+    render(<PreferencesPage extension={extension} />);
+
+    fireEvent.change(screen.getByPlaceholderText("https://api.anthropic.com/v1"), {
+      target: { value: "http://litellm.local:4000/v1" },
+    });
+
+    expect(store().toJSON()).toMatchObject({
+      openAIBaseUrl: "https://api.openai.com/v1",
+      anthropicBaseUrl: "http://litellm.local:4000/v1",
+      googleBaseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    });
   });
 
   it("falls back to another model when the selected one is removed", () => {
     const [first, second] = store().models;
-    store().selectedModel = first.name;
+    store().selectModel(first);
     render(<PreferencesPage extension={extension} />);
 
     fireEvent.click(screen.getAllByRole("button", { name: "Remove model" })[0]);

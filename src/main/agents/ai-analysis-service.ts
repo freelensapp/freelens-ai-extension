@@ -1,8 +1,9 @@
 import { type LanguageModel, streamText } from "ai";
-import { buildAgentReadinessInput, isAgentConfigured } from "../../common/provider/chat-readiness";
+import { isAgentConfigured } from "../../common/provider/chat-readiness";
 import { PreferencesStore } from "../../common/store";
 import { analysisPrompt } from "../provider/prompt-template-provider";
 import useLog from "../utils/logger";
+import { assertNotDeclined } from "./describe-error";
 
 export interface AiAnalysisService {
   analyze: (message: string, signal: AbortSignal) => AsyncGenerator<string, void, unknown>;
@@ -22,9 +23,9 @@ export const useAiAnalysisService = (getModel: () => Promise<LanguageModel>) => 
     }
 
     // Same readiness check as the chat input, so a key provided only through the
-    // OPENAI_API_KEY environment variable works here too.
+    // environment works here too.
     const preferencesStore = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
-    if (!isAgentConfigured(buildAgentReadinessInput(preferencesStore))) {
+    if (!isAgentConfigured(preferencesStore)) {
       throw new Error("The agent is not configured. Use the settings to add a model and register the API key.");
     }
 
@@ -36,6 +37,9 @@ export const useAiAnalysisService = (getModel: () => Promise<LanguageModel>) => 
           if (part.text) {
             yield part.text;
           }
+          break;
+        case "finish-step":
+          assertNotDeclined(part.finishReason);
           break;
         case "error":
           throw part.error instanceof Error ? part.error : new Error(String(part.error));

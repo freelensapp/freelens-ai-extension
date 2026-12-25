@@ -2,7 +2,7 @@
 // (`@freelensapp/extensions`) or MobX dependency so they can be unit-tested in
 // isolation and reused by the store, the preferences UI and the model provider.
 
-import { type AIProviders, type CustomModel } from "./ai-models";
+import type { AIProviders, CustomModel } from "./ai-models";
 
 // Trim surrounding whitespace from a typed-in model name.
 export const normalizeModelName = (name: string): string => name.trim();
@@ -25,11 +25,18 @@ export const addModel = (models: CustomModel[], provider: AIProviders, rawName: 
 export const removeModelAt = (models: CustomModel[], index: number): CustomModel[] =>
   models.filter((_, i) => i !== index);
 
-// Provider for the first model matching `name`, or undefined if none matches.
-export const findProvider = (models: CustomModel[], name: string): AIProviders | undefined =>
-  models.find((model) => model.name === name)?.provider;
+export const isSameModel = (a: CustomModel, b: CustomModel): boolean => a.provider === b.provider && a.name === b.name;
 
-// Validate a stored/desired selection against the available models. Falls back
-// to the first model when the selection is missing, and to "" for an empty list.
-export const resolveSelectedModel = (models: CustomModel[], selected: string): string =>
-  models.some((model) => model.name === selected) ? selected : (models[0]?.name ?? "");
+// The key of a model in the pricing map.
+export const modelKey = ({ provider, name }: CustomModel): string => `${provider}/${name}`;
+
+// Validate a stored/desired selection against the available models. A selection
+// saved by an earlier version has no provider and is found by its name; one that
+// is gone falls back to the first model, and there is none for an empty list.
+export const resolveSelectedModel = (
+  models: CustomModel[],
+  selected: { provider?: AIProviders; name: string },
+): CustomModel | undefined =>
+  models.find(({ provider, name }) => provider === selected.provider && name === selected.name) ??
+  models.find(({ name }) => name === selected.name) ??
+  models[0];

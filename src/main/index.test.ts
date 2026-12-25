@@ -1,7 +1,7 @@
 import { Common } from "@freelensapp/extensions";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BRIDGE_TOKEN_HEADER, BridgeRoute } from "../common/bridge/protocol";
-import { OPENAI_KEY_CREDENTIAL } from "../common/provider/openai-key";
+import { AIProviders, PROVIDERS } from "../common/provider/ai-models";
 import { PreferencesStore } from "../common/store";
 import { BridgeIpc } from "./bridge/ipc";
 import LensExtensionAiMain from "./index";
@@ -118,18 +118,18 @@ describe("LensExtensionAiMain", () => {
 
     const extension = await activate();
 
-    await vi.waitFor(() => expect(preferences().openAIKeySaved).toBe(true));
+    await vi.waitFor(() => expect(preferences().toJSON().savedKeys).toEqual([AIProviders.OPEN_AI]));
     expect(JSON.stringify(preferences().toJSON())).not.toContain("sk-from-the-file");
     const credentials = Common.Credentials.forExtension(extension as unknown as Common.LensExtension);
-    expect(await credentials.get(OPENAI_KEY_CREDENTIAL)).toBe("sk-from-the-file");
+    expect(await credentials.get(PROVIDERS[AIProviders.OPEN_AI].credential)).toBe("sk-from-the-file");
   });
 
-  it("tells the renderer whether OPENAI_API_KEY is set, never the key", async () => {
+  it("tells the renderer which variable has a key, never the key", async () => {
     vi.stubEnv("OPENAI_API_KEY", "sk-from-environment");
 
     await activate();
 
-    expect(preferences().openAIKeyFromEnvironment).toBe(true);
+    expect(preferences().toJSON().environmentKeys).toMatchObject({ [AIProviders.OPEN_AI]: "OPENAI_API_KEY" });
     expect(JSON.stringify(preferences().toJSON())).not.toContain("sk-from-environment");
   });
 });

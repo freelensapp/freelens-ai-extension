@@ -4,6 +4,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BUILTIN_PROMPT_SHORTCUTS } from "../../../common/chat/prompt-shortcuts";
 import { MessageType } from "../../../common/objects/message-type";
+import { AIProviders } from "../../../common/provider/ai-models";
+import { modelKey } from "../../../common/provider/model-list";
 import { ChatSessionStore, PreferencesStore } from "../../../common/store";
 import { getFromBridge, postToBridge, streamFromBridge } from "../../business/bridge/bridge-client";
 import { ApplicationContextProvider } from "../../context/application-context";
@@ -26,12 +28,14 @@ let consoleError: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-  preferences().openAIKeySaved = true;
+  preferences().savedKeys = [AIProviders.OPEN_AI];
   preferences().aiProxyPort = 4321;
   vi.mocked(getFromBridge).mockImplementation(async (path) =>
     path === "/agent/tools"
       ? { tools: [{ name: "freelens_resources", description: "Lists resources" }] }
-      : { [preferences().selectedModel]: { inputCostPerToken: 1, outputCostPerToken: 1, maxInputTokens: 1000 } },
+      : {
+          [modelKey(preferences().selection!)]: { inputCostPerToken: 1, outputCostPerToken: 1, maxInputTokens: 1000 },
+        },
   );
   vi.mocked(postToBridge).mockResolvedValue({});
   vi.mocked(streamFromBridge).mockImplementation(async function* () {});
@@ -181,15 +185,31 @@ describe("Composer", () => {
     await renderComposer();
 
     fireEvent.click(button(/^Model: /));
-    fireEvent.click(screen.getByRole("option", { name: second.name }));
+    fireEvent.click(screen.getByRole("option", { name: new RegExp(second.name) }));
 
     expect(preferences().selectedModel).toBe(second.name);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(button(`Model: ${second.name}`)).toBeDefined();
   });
 
+  it("offers another model whose provider has a key while the selected one has none", async () => {
+    const claude = { provider: AIProviders.ANTHROPIC, name: preferences().selectedModel };
+    preferences().models = [...preferences().models, claude];
+    preferences().savedKeys = [AIProviders.ANTHROPIC];
+    await renderComposer();
+
+    expect(button("Configure agent")).toBeDefined();
+    fireEvent.click(button(/^Model: /));
+    const models = within(screen.getByRole("dialog"));
+    expect(models.getAllByRole("option", { selected: true })).toHaveLength(1);
+    fireEvent.click(models.getByRole("option", { name: /Anthropic/ }));
+
+    expect(preferences().selection).toEqual(claude);
+    expect(screen.queryByRole("button", { name: "Configure agent" })).toBeNull();
+  });
+
   it("leads to the preferences while no agent is configured", async () => {
-    preferences().openAIKeySaved = false;
+    preferences().savedKeys = [];
     await renderComposer();
 
     fireEvent.click(button("Configure agent"));

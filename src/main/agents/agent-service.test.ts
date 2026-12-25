@@ -102,6 +102,23 @@ const patches = (cluster: ReturnType<typeof createFakeKubeJsonApi>) =>
   cluster.actions().filter(({ method }) => method === "patch");
 
 describe("runAgent", () => {
+  it("fails with the reason when the provider declines the request, and counts its tokens", async () => {
+    const agent = buildAgent(
+      scriptedModel(() => [finishPart("content-filter", usage(20, 1))]),
+      "cluster-a",
+    );
+    const events: AgentServiceEvent[] = [];
+    const declined = async () => {
+      const { signal } = new AbortController();
+      for await (const event of runAgent({ agent, messages: PROMPT, signal, save: () => undefined })) {
+        events.push(event);
+      }
+    };
+
+    await expect(declined()).rejects.toThrow("declined this request");
+    expect(events).toContainEqual(expect.objectContaining({ type: "usage" }));
+  });
+
   it("stops at the approval of a write and applies it to the run's cluster once approved", async () => {
     const first = await run("cluster-b", PROMPT);
 

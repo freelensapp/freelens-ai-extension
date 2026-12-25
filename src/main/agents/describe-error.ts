@@ -16,6 +16,18 @@ const lastAttemptError = (error: Error): Error => {
   return error.name === "AI_RetryError" && lastError instanceof Error ? lastError : error;
 };
 
+/**
+ * Throws when the provider ended the answer for its policy, which the AI SDK
+ * reports as a finish reason and no error: the chat would show an empty answer.
+ */
+export const assertNotDeclined = (finishReason: string) => {
+  if (finishReason === "content-filter") {
+    throw new Error(
+      "The provider of the model declined this request under its usage policy, so the answer is missing or cut off. Rephrase the request, or switch to another model.",
+    );
+  }
+};
+
 export const describeAgentError = (cause: unknown, baseUrl: string): string => {
   if (!(cause instanceof Error)) {
     return String(cause);
@@ -48,7 +60,7 @@ export const describeAgentError = (cause: unknown, baseUrl: string): string => {
   }
 
   if (isTransientOverload(message)) {
-    return "Gemini is temporarily overloaded (high demand). Please retry in a few seconds.";
+    return `The AI endpoint ${baseUrl} is overloaded or limits your requests. Please retry in a few seconds. Original error: ${error.message}`;
   }
 
   return error.message;

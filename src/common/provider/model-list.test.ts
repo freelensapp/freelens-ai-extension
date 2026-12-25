@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AIProviders, type CustomModel, DEFAULT_MODELS } from "./ai-models";
-import {
-  addModel,
-  findProvider,
-  hasModel,
-  normalizeModelName,
-  removeModelAt,
-  resolveSelectedModel,
-} from "./model-list";
+import { addModel, hasModel, normalizeModelName, removeModelAt, resolveSelectedModel } from "./model-list";
 
 const models = (): CustomModel[] => [
   { provider: AIProviders.OPEN_AI, name: "gpt-5.5" },
@@ -64,30 +57,31 @@ describe("removeModelAt", () => {
   });
 });
 
-describe("findProvider", () => {
-  it("returns the provider of the matching model", () => {
-    expect(findProvider(models(), "gpt-5.4")).toBe(AIProviders.OPEN_AI);
-  });
-
-  it("returns undefined when no model matches", () => {
-    expect(findProvider(models(), "missing")).toBeUndefined();
-  });
-});
-
 describe("resolveSelectedModel", () => {
+  const { OPEN_AI, ANTHROPIC } = AIProviders;
+
   it("keeps a selection that still exists", () => {
-    expect(resolveSelectedModel(models(), "gpt-5.4")).toBe("gpt-5.4");
+    expect(resolveSelectedModel(models(), { provider: OPEN_AI, name: "gpt-5.4" })?.name).toBe("gpt-5.4");
+  });
+
+  it("tells the same name under two providers apart", () => {
+    const both = [
+      { provider: OPEN_AI, name: "claude-opus-5-6" },
+      { provider: ANTHROPIC, name: "claude-opus-5-6" },
+    ];
+    expect(resolveSelectedModel(both, { provider: ANTHROPIC, name: "claude-opus-5-6" })).toBe(both[1]);
+  });
+
+  it("finds the selection of an earlier version by its name", () => {
+    expect(resolveSelectedModel(models(), { name: "gpt-5.4" })).toEqual({ provider: OPEN_AI, name: "gpt-5.4" });
   });
 
   it("falls back to the first model when the selection is missing", () => {
-    expect(resolveSelectedModel(models(), "removed-model")).toBe("gpt-5.5");
+    expect(resolveSelectedModel(models(), { provider: OPEN_AI, name: "removed-model" })?.name).toBe("gpt-5.5");
+    expect(resolveSelectedModel([...DEFAULT_MODELS], { name: "" })).toBe(DEFAULT_MODELS[0]);
   });
 
-  it("returns an empty string for an empty list", () => {
-    expect(resolveSelectedModel([], "gpt-5.5")).toBe("");
-  });
-
-  it("resolves the seed list selection", () => {
-    expect(resolveSelectedModel([...DEFAULT_MODELS], "")).toBe(DEFAULT_MODELS[0].name);
+  it("finds none in an empty list", () => {
+    expect(resolveSelectedModel([], { provider: OPEN_AI, name: "gpt-5.5" })).toBeUndefined();
   });
 });

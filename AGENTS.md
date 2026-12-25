@@ -317,7 +317,7 @@ mechanism; this is the list to check a change against.
   text and syncs it to every frame, and never deletes a key that the model no
   longer has. The API key goes to `Common.Credentials`, the token of the bridge
   over IPC, and their old fields stay in the model, always empty ("The API
-  key").
+  keys").
 - **HTTP from main through `Main.Util.fetch`.** The global `fetch`, or a
   bundled client's default one, works too, but ignores the user's proxy and
   certificate preferences ("HTTP from main").
@@ -778,7 +778,7 @@ either process:
   app has, installs this checkout in place from the Extensions page and opens
   its preferences page, without changing a preference: the extension's tab in
   the "Extensions" tab group shows the title "Freelens AI Settings" and the
-  "API key" label. It needs no cluster.
+  field of the OpenAI API key. It needs no cluster.
 - `chat.tests.ts` opens the kind cluster with the test objects of
   `integration/fixtures/`: the namespace `integration-tests` and a Warning
   event in it about its `default` ServiceAccount, so no image is pulled. The
@@ -1031,18 +1031,24 @@ The list of chat models is user-editable and persisted in the preferences
 store; there is no hardcoded model enum. What `PreferencesStore` needs lives in
 `src/common/provider/`, since main loads the store too:
 
-- `ai-models.ts` — `AIProviders` enum (only `OPEN_AI` active), the
+- `ai-models.ts` — the `AIProviders` enum, the table `PROVIDERS` (the label, the
+  credential and the environment variables of the key, the preference of the base
+  URL and its default), which every part that depends on the provider reads, the
   `CustomModel` type (`{ provider, name }`), the seed list `DEFAULT_MODELS`
   (the flagship models of the OpenAI API: `gpt-6.1-sol`, the initial
   selection, `gpt-6-astra`, `gpt-6.1-terra`, `gpt-6-luna`), and
   `DEFAULT_OPENAI_BASE_URL`.
 - `model-list.ts` — pure helpers for the editable list (trim, dedupe, remove,
-  `resolveSelectedModel` selection fallback). No host/MobX deps so they are
+  `resolveSelectedModel` selection fallback). A model is its provider and its
+  name, as a gateway can have the name of a model of Anthropic: compare with
+  `isSameModel`, key a map with `modelKey`, and select with
+  `PreferencesStore#selectModel`, which sets both fields at once. No host/MobX deps so they are
   unit-tested directly.
-- `chat-readiness.ts` — whether a model and a key are configured, asked by the
-  chat input and by Explain in main. The store has no key, only two flags:
-  `openAIKeySaved`, and `openAIKeyFromEnvironment`, which main sets when
-  `OPENAI_API_KEY` is set, as the renderer has no environment of its own.
+- `chat-readiness.ts` — whether the selected model has a key of its provider,
+  asked by the chat input and by Explain in main. The store has no key, only
+  `savedKeys`, the providers with a saved one, and `environmentKeys`, the variable
+  that has the key of a provider, which main sets, as the renderer has no
+  environment of its own.
 - `model-pricing.ts`, `token-estimate.ts` — the pure cost and token math, used
   by both processes.
 
@@ -1072,6 +1078,8 @@ endpoint. The rest is in `src/main/provider/`:
   too, which DeepSeek and LiteLLM read: the provider options of the compatible
   provider go into the request body as they are. LiteLLM refuses `none` for some
   models of OpenAI, so they do not get it.
+- `native-options.ts` — the same for the models of Anthropic and Google (see "The
+  native providers").
 - `model-provider.ts` — `getModel()` resolves the selected model's provider and
   returns an AI SDK `LanguageModel` for the base URL of the preferences, with
   the host's fetch, its call settings applied by `defaultSettingsMiddleware`,
@@ -1080,14 +1088,16 @@ endpoint. The rest is in `src/main/provider/`:
   key applies to the next request.
   The SDK counts no tokens locally, and retries a failed request itself
   (`maxRetries`, 2 by default) before an answer starts.
-- `openai-key.ts` — the API key in main (see "The API key").
+- `api-keys.ts` — the API keys in main (see "The API keys").
 - `dsml-middleware.ts` — a `wrapLanguageModel` middleware for DeepSeek models,
   which recovers the tool calls they leak into the text as "DSML" markup when
   the endpoint has no tool-call parser. It holds the text of a step back until
   the step ends, parses it with `leaked-tool-calls.ts`, and emits the tool
   calls with ids of their own; the reasoning still streams.
-- `model-pricing-provider.ts` — fetches `/model/info` of the endpoint, with the
-  key, and the public LiteLLM price list, without it; served to the renderer
+- `model-pricing-provider.ts` — the prices by `modelKey()`: for the models of the
+  OpenAI provider from `/model/info` of its endpoint, with the key, and for the
+  others and what is missing from the public LiteLLM price list, without a key, where
+  the names of Google have the prefix `gemini/`; served to the renderer
   by the `/model/pricing` route of the bridge.
 - `agent-rules*.ts` — the instructions of the Freelens agent, read from the
   preferences for every run; `prompt-template-provider.ts` — the prompt of
@@ -1105,23 +1115,55 @@ must not rely on the default alone: put it into the description of the tool. The
 prompt only guides the agent; `requiresApproval()` decides what the user is asked
 about, whatever the prompt says.
 
-### The API key
+### The native providers
 
-The key is in `Common.Credentials` of the extension, under
-`OPENAI_KEY_CREDENTIAL`, which the host encrypts with the secret store of the
-system. `resolveOpenAIKey()` takes `OPENAI_API_KEY` of main's environment first,
-which needs no secret store, and the saved key then.
+`@ai-sdk/anthropic` and `@ai-sdk/google` have their models under fixed settings:
 
-- **The preferences** (`api-key-field.tsx`) save and remove the key and never
-  read it back; the page shows only whether one is saved. `openAIKeySaved` of
+- **The base URL is always passed.** Without it the provider of Anthropic reads
+  `ANTHROPIC_BASE_URL` of the environment, and the key of the user goes to
+  whatever is there.
+- **The cache of Anthropic** works only when a request asks for it
+  (`cacheControl`). Without it every step of the tool loop pays the full price of
+  the conversation, and nothing else shows it than `cached` of the usage.
+- **The thinking of Claude** is asked for as adaptive with a summary, or it comes
+  back empty. Models before 4.6 refuse that and get nothing unless a reasoning
+  effort is set, which the SDK turns into a budget. `lacksAdaptiveThinking` tells
+  them by name: the catalogue of the SDK does not know names with a date.
+- **The thinking is bound to the conversation before it** since Claude 5.5 (Fable
+  and Mythos 5.1): the API refuses it when the instructions, the tools or an
+  earlier message have changed, which `trimHistory` does with every prompt of a
+  long chat. `blockBinding` with `drop_block` makes it drop such thinking instead.
+  The SDK does so by itself only for the models it knows to need it.
+- **The ids of tool calls.** Anthropic takes letters, digits, `_` and `-` only,
+  and a chat can have calls of another provider, such as `functions.name:0`;
+  `anthropicToolCallIdMiddleware` replaces the rest. The other differences between
+  the providers in a stored conversation, foreign reasoning above all, are handled
+  by the SDK, so a model can be changed in the middle of a chat.
+- **The thoughts of Gemini** come only with `includeThoughts`, which Gemini 2.0 and
+  older and the Gemma models refuse.
+
+A provider that declines a request for its policy ends the answer with the finish
+reason `content-filter` and no error. `assertNotDeclined` of `describe-error.ts`
+turns it into one, in a run, in Explain and in a compaction, whose empty summary
+would replace the conversation.
+
+### The API keys
+
+The key of a provider is in `Common.Credentials` of the extension, under
+`credential` of `PROVIDERS`, which the host encrypts with the secret store of the
+system. `resolveApiKey()` takes a variable of main's environment first, which needs
+no secret store, and the saved key then.
+
+- **The preferences** (`api-key-field.tsx`, one per provider) save and remove the key
+  and never read it back; the page shows only whether one is saved. `savedKeys` of
   the store carries that to the chat and to main, and main sets it anew on
   every activation from the keys of the credentials, which decrypts nothing.
 - **No fallback to clear text.** Without a secret store `isAvailable()` is
   `false` and every other method rejects: on Linux when Freelens finds no
   libsecret or KWallet. The page then offers no field and points to
-  `OPENAI_API_KEY`.
+  the environment variable.
 - **Migration.** An earlier version kept the key in `openAIKey` of
-  `PreferencesStore`. `prepareOpenAIKey()` moves it on activation, and removes
+  `PreferencesStore`. `prepareApiKeys()` moves it on activation, and removes
   it when there is no secret store. When the secret store is there and fails, as
   when the user refuses the access to the Keychain, the key stays in the file,
   unused, for the next activation: removing it would lose it for good. A key in

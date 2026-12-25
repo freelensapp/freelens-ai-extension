@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildModelPricingMap,
-  computeSessionCost,
-  formatCost,
-  parseModelInfo,
-  parseModelInfoResponse,
-  parsePriceMap,
-} from "./model-pricing";
+import { computeSessionCost, formatCost, parseModelInfo, parseModelInfoResponse, parsePriceMap } from "./model-pricing";
 
 describe("parseModelInfo", () => {
   it("reads costs and limits from a LiteLLM model-info record", () => {
@@ -15,6 +8,7 @@ describe("parseModelInfo", () => {
         input_cost_per_token: 2.5e-6,
         output_cost_per_token: 1e-5,
         cache_read_input_token_cost: 1.25e-6,
+        cache_creation_input_token_cost: 3e-6,
         max_input_tokens: 128000,
         max_output_tokens: 16384,
       }),
@@ -22,6 +16,7 @@ describe("parseModelInfo", () => {
       inputCostPerToken: 2.5e-6,
       outputCostPerToken: 1e-5,
       cachedInputCostPerToken: 1.25e-6,
+      cacheWriteCostPerToken: 3e-6,
       maxInputTokens: 128000,
       maxOutputTokens: 16384,
     });
@@ -88,25 +83,6 @@ describe("parseModelInfoResponse", () => {
   });
 });
 
-describe("buildModelPricingMap", () => {
-  const primary = { "gpt-4o": { inputCostPerToken: 1, outputCostPerToken: 2 } };
-  const fallback = {
-    "gpt-4o": { inputCostPerToken: 9, outputCostPerToken: 9 },
-    "gpt-3.5": { inputCostPerToken: 0.5, outputCostPerToken: 1 },
-  };
-
-  it("prefers the primary source over the fallback per model", () => {
-    const map = buildModelPricingMap(["gpt-4o", "gpt-3.5"], primary, fallback);
-    expect(map["gpt-4o"].inputCostPerToken).toBe(1);
-    expect(map["gpt-3.5"].inputCostPerToken).toBe(0.5);
-  });
-
-  it("omits models with no price in either source", () => {
-    const map = buildModelPricingMap(["gpt-4o", "unknown-model"], primary, fallback);
-    expect(Object.keys(map)).toEqual(["gpt-4o"]);
-  });
-});
-
 describe("computeSessionCost", () => {
   it("bills cached input at the discounted price and excludes it from full input", () => {
     const cost = computeSessionCost(
@@ -124,6 +100,15 @@ describe("computeSessionCost", () => {
     );
     // 600 * 1e-3 + 400 * 1e-3 = 1.0
     expect(cost).toBeCloseTo(1.0, 10);
+  });
+
+  it("bills cache writes at their own price, or at the full one when there is none", () => {
+    const usage = { input: 1000, cached: 400, cacheWrite: 500, output: 0 };
+    const pricing = { inputCostPerToken: 1e-3, cachedInputCostPerToken: 1e-4, outputCostPerToken: 0 };
+    // 100 * 1e-3 + 400 * 1e-4 + 500 * 1.25e-3 = 0.765
+    expect(computeSessionCost(usage, { ...pricing, cacheWriteCostPerToken: 1.25e-3 })).toBeCloseTo(0.765, 10);
+    // 600 * 1e-3 + 400 * 1e-4 = 0.64
+    expect(computeSessionCost(usage, pricing)).toBeCloseTo(0.64, 10);
   });
 
   it("clamps cached tokens to the input total", () => {

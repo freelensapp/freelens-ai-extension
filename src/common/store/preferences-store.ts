@@ -1,12 +1,15 @@
 import { Common } from "@freelensapp/extensions";
-import { makeObservable, observable, toJS } from "mobx";
-import { type CustomModel, DEFAULT_MODELS, DEFAULT_OPENAI_BASE_URL } from "../provider/ai-models";
+import { makeObservable, observable, runInAction, toJS } from "mobx";
+import { AIProviders, type CustomModel, DEFAULT_MODELS, PROVIDERS } from "../provider/ai-models";
 import { resolveSelectedModel } from "../provider/model-list";
 
 import type { PermissionMode } from "../agent/permission-mode";
 import type { MessageObject } from "../objects/message-object";
 
 const DEFAULT_SELECTED_MODEL = DEFAULT_MODELS[0]?.name ?? "";
+const DEFAULT_OPENAI_BASE_URL = PROVIDERS[AIProviders.OPEN_AI].defaultBaseUrl;
+const DEFAULT_ANTHROPIC_BASE_URL = PROVIDERS[AIProviders.ANTHROPIC].defaultBaseUrl;
+const DEFAULT_GOOGLE_BASE_URL = PROVIDERS[AIProviders.GOOGLE].defaultBaseUrl;
 
 export interface PreferencesModel {
   /**
@@ -17,14 +20,18 @@ export interface PreferencesModel {
    */
   openAIKey: string;
   openAIBaseUrl: string;
+  anthropicBaseUrl: string;
+  googleBaseUrl: string;
   openAIReasoningEffort: string;
   disableThinking: boolean;
   aiProxyPort: number | null;
   /** Always null. Kept in the model for the reason of `openAIKey`: an earlier version saved the token here. */
   aiProxyToken: null;
-  openAIKeySaved: boolean;
-  openAIKeyFromEnvironment: boolean;
+  savedKeys: AIProviders[];
+  environmentKeys: Partial<Record<AIProviders, string>>;
   selectedModel: string;
+  /** Not in a file of an earlier version, which knew one provider. */
+  selectedProvider?: AIProviders;
   models: CustomModel[];
   mcpEnabled: boolean;
   mcpConfiguration: string;
@@ -46,9 +53,12 @@ export const DEFAULT_SESSION_COST_LIMIT = 5;
 export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesModel> {
   // Persistent
   // Never the key in use, which the host keeps encrypted: only what an earlier
-  // version left in the file, for main to move (src/main/provider/openai-key.ts).
+  // version left in the file, for main to move (src/main/provider/api-keys.ts).
   openAIKey: string = "";
   openAIBaseUrl: string = DEFAULT_OPENAI_BASE_URL;
+  anthropicBaseUrl: string = DEFAULT_ANTHROPIC_BASE_URL;
+  googleBaseUrl: string = DEFAULT_GOOGLE_BASE_URL;
+  // Of the models of every provider. The name is the one that saved files have.
   openAIReasoningEffort: string = "";
   disableThinking: boolean = false;
   // Port of the local bridge to the agents in main (src/main/bridge/), null
@@ -56,14 +66,17 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
   // here, since the host writes the store to disk: a cluster frame asks main for
   // it over IPC (src/common/bridge/connection.ts).
   aiProxyPort: number | null = null;
-  // Whether a key is saved in the extension's credentials. Set by main on
-  // activation and by the preferences page, which saves and removes the key.
-  openAIKeySaved: boolean = false;
-  // Whether main found OPENAI_API_KEY in its environment. Set by main on
-  // activation, so the renderer can tell whether a key is available without
-  // ever receiving the key itself.
-  openAIKeyFromEnvironment: boolean = false;
+  // The providers with a key in the extension's credentials. Set by main on
+  // activation and by the preferences page, which saves and removes the keys.
+  savedKeys: AIProviders[] = [];
+  // The environment variable of main that has the key, of each provider that has
+  // one there. Set by main on activation, so the renderer can tell whether a key
+  // is available without ever receiving the key itself.
+  environmentKeys: Partial<Record<AIProviders, string>> = {};
+  // The selected model: its name, empty for none, and its provider. Set both with
+  // `selectModel()`.
   selectedModel: string = DEFAULT_SELECTED_MODEL;
+  selectedProvider: AIProviders = AIProviders.OPEN_AI;
   models: CustomModel[] = [...DEFAULT_MODELS];
   mcpEnabled: boolean = false;
   mcpConfiguration: string = "";
@@ -104,12 +117,14 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
       defaults: {
         openAIKey: "",
         openAIBaseUrl: DEFAULT_OPENAI_BASE_URL,
+        anthropicBaseUrl: DEFAULT_ANTHROPIC_BASE_URL,
+        googleBaseUrl: DEFAULT_GOOGLE_BASE_URL,
         openAIReasoningEffort: "",
         disableThinking: false,
         aiProxyPort: null,
         aiProxyToken: null,
-        openAIKeySaved: false,
-        openAIKeyFromEnvironment: false,
+        savedKeys: [],
+        environmentKeys: {},
         selectedModel: DEFAULT_SELECTED_MODEL,
         models: [...DEFAULT_MODELS],
         mcpEnabled: false,
@@ -145,12 +160,15 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
     makeObservable(this, {
       openAIKey: observable,
       openAIBaseUrl: observable,
+      anthropicBaseUrl: observable,
+      googleBaseUrl: observable,
       openAIReasoningEffort: observable,
       disableThinking: observable,
       aiProxyPort: observable,
-      openAIKeySaved: observable,
-      openAIKeyFromEnvironment: observable,
+      savedKeys: observable,
+      environmentKeys: observable,
       selectedModel: observable,
+      selectedProvider: observable,
       models: observable,
       mcpEnabled: observable,
       mcpConfiguration: observable,
@@ -169,6 +187,19 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
     });
   }
 
+  /** The selected model, or `undefined` when there is none. */
+  get selection(): CustomModel | undefined {
+    return this.selectedModel ? { provider: this.selectedProvider, name: this.selectedModel } : undefined;
+  }
+
+  /** Selects a model; both fields in one change, so that no frame sees half of it. */
+  selectModel(model: CustomModel | undefined) {
+    runInAction(() => {
+      this.selectedModel = model?.name ?? "";
+      this.selectedProvider = model?.provider ?? AIProviders.OPEN_AI;
+    });
+  }
+
   async updateMcpConfiguration(newMcpConfiguration: string) {
     this.mcpConfiguration = newMcpConfiguration;
   }
@@ -176,15 +207,22 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
   fromStore(preferencesModel: PreferencesModel): void {
     this.openAIKey = preferencesModel.openAIKey ?? "";
     this.openAIBaseUrl = preferencesModel.openAIBaseUrl || DEFAULT_OPENAI_BASE_URL;
+    this.anthropicBaseUrl = preferencesModel.anthropicBaseUrl || DEFAULT_ANTHROPIC_BASE_URL;
+    this.googleBaseUrl = preferencesModel.googleBaseUrl || DEFAULT_GOOGLE_BASE_URL;
     this.openAIReasoningEffort = preferencesModel.openAIReasoningEffort ?? "";
     this.disableThinking = preferencesModel.disableThinking ?? false;
     this.aiProxyPort = preferencesModel.aiProxyPort ?? null;
-    this.openAIKeySaved = preferencesModel.openAIKeySaved ?? false;
-    this.openAIKeyFromEnvironment = preferencesModel.openAIKeyFromEnvironment ?? false;
+    this.savedKeys = preferencesModel.savedKeys ?? [];
+    this.environmentKeys = preferencesModel.environmentKeys ?? {};
     this.models = preferencesModel.models?.length ? preferencesModel.models : [...DEFAULT_MODELS];
     // Validate the selection against the available models; fall back to the
     // first entry (replaces the old enum validation).
-    this.selectedModel = resolveSelectedModel(this.models, preferencesModel.selectedModel);
+    this.selectModel(
+      resolveSelectedModel(this.models, {
+        provider: preferencesModel.selectedProvider,
+        name: preferencesModel.selectedModel,
+      }),
+    );
     this.mcpEnabled = preferencesModel.mcpEnabled;
     this.mcpConfiguration = preferencesModel.mcpConfiguration;
     this.secretsRequireApproval = preferencesModel.secretsRequireApproval ?? true;
@@ -207,7 +245,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
   }
 
   toJSON(): PreferencesModel {
-    // `models` is an observable array; the host persists this value by sending
+    // `models` and the keys are observable; the host persists this value by sending
     // it over IPC, which structure-clones it. A live MobX proxy cannot be
     // cloned ("An object could not be cloned"), so convert it to a plain array.
     // `toJS` must be applied to the observable itself: it is a no-op on a plain
@@ -215,13 +253,16 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
     return {
       openAIKey: this.openAIKey,
       openAIBaseUrl: this.openAIBaseUrl,
+      anthropicBaseUrl: this.anthropicBaseUrl,
+      googleBaseUrl: this.googleBaseUrl,
       openAIReasoningEffort: this.openAIReasoningEffort,
       disableThinking: this.disableThinking,
       aiProxyPort: this.aiProxyPort,
       aiProxyToken: null,
-      openAIKeySaved: this.openAIKeySaved,
-      openAIKeyFromEnvironment: this.openAIKeyFromEnvironment,
+      savedKeys: toJS(this.savedKeys),
+      environmentKeys: toJS(this.environmentKeys),
       selectedModel: this.selectedModel,
+      selectedProvider: this.selectedProvider,
       models: toJS(this.models),
       mcpEnabled: this.mcpEnabled,
       mcpConfiguration: this.mcpConfiguration,

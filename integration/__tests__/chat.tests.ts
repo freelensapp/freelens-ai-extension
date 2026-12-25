@@ -169,7 +169,7 @@ describe.skipIf(!(await appReady({ cluster: true })))("chat and menu items", () 
     expect(profileFilesWith(profileDirectory, modelEndpoint.apiKey)).toEqual([]);
     expect(savedPreferences(profileDirectory)).toMatchObject({
       openAIKey: "",
-      openAIKeySaved: true,
+      savedKeys: ["open-ai"],
       aiProxyToken: null,
     });
   });
