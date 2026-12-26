@@ -1,6 +1,5 @@
 import { Common } from "@freelensapp/extensions";
 import { makeObservable, observableRef, toJS } from "mobx";
-import { belongsToCluster } from "../agent/checkpoint-namespace";
 
 // A message of an agent's conversation, as main stores it: a model message of
 // the AI SDK, plain JSON. Opaque to this store.
@@ -63,17 +62,11 @@ export class AgentStateStore extends Common.Store.ExtensionStore<AgentStateModel
     this.conversations = {};
   }
 
-  // Drop only the conversations that belong to the given cluster, leaving every
-  // other cluster's agent memory untouched. Used when the user clears the chat
-  // so a "Clear" in one cluster does not wipe another cluster's conversation.
-  clearForCluster(clusterId: string): void {
-    const remaining: Record<string, StoredConversations> = {};
-    for (const [namespace, conversations] of Object.entries(this.conversations)) {
-      if (!belongsToCluster(namespace, clusterId)) {
-        remaining[namespace] = conversations;
-      }
-    }
-    this.conversations = remaining;
+  /** Drops the conversation of each agent under the id, which is unique across the clusters. */
+  deleteConversation(conversationId: string): void {
+    this.conversations = Object.fromEntries(
+      Object.entries(this.conversations).map(([namespace, { [conversationId]: _, ...others }]) => [namespace, others]),
+    );
   }
 
   fromStore(model: AgentStateModel): void {

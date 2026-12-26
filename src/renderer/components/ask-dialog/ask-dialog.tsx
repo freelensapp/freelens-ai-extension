@@ -12,15 +12,15 @@ import {
 } from "../../../common/chat/ask";
 import { FreeLensAiIcon } from "../freelens-ai-icon";
 import styles from "./ask-dialog.module.scss";
-import { askDialog, pendingPrompt } from "./ask-state";
+import { askDialog } from "./ask-state";
 
 const {
   Component: { Button, Dialog },
 } = Renderer;
 
 interface AskDialogProps {
-  /** Opens the chat page, which takes the prompt. */
-  navigate: () => void;
+  /** Opens a chat of its own for the prompt. */
+  ask: (target: AskTarget, prompt: string) => void;
 }
 
 interface ContentProps extends AskDialogProps {
@@ -30,7 +30,7 @@ interface ContentProps extends AskDialogProps {
 /** The preview opens at the end of the body, which can be below what is visible. */
 const scrollToPreview = (element: HTMLElement | null) => element?.scrollIntoView?.({ block: "nearest" });
 
-function AskDialogContent({ target, navigate }: ContentProps) {
+function AskDialogContent({ target, ask }: ContentProps) {
   const presets = presetsFor(target);
   const sources = sourcesFor(target);
   const [presetId, setPresetId] = useState<string | undefined>(presets[0]?.id);
@@ -44,10 +44,9 @@ function AskDialogContent({ target, navigate }: ContentProps) {
   const prompt = buildAskPrompt(target, question, sourceIds, timeRange);
   const timed = sources.some((source) => source.timed && sourceIds.includes(source.id));
 
-  const ask = () => {
-    pendingPrompt.set(prompt);
+  const send = () => {
     askDialog.close();
-    navigate();
+    ask(target, prompt);
   };
 
   return (
@@ -155,7 +154,7 @@ function AskDialogContent({ target, navigate }: ContentProps) {
         />
         <span className={styles.spacer} />
         <Button plain label="Cancel" onClick={() => askDialog.close()} />
-        <Button primary label="Ask AI" disabled={!question.trim()} onClick={ask} />
+        <Button primary label="Ask AI" disabled={!question.trim()} onClick={send} />
       </div>
     </div>
   );
@@ -167,11 +166,11 @@ function AskDialogContent({ target, navigate }: ContentProps) {
  * cluster frame, over whatever page the menu was opened on. The host's Dialog
  * closes it on Escape, on a click outside and on navigation.
  */
-export const AskDialog = observer(function AskDialog({ navigate }: AskDialogProps) {
+export const AskDialog = observer(function AskDialog({ ask }: AskDialogProps) {
   const { target } = askDialog;
   return (
     <Dialog isOpen={target !== undefined} close={askDialog.close}>
-      {target ? <AskDialogContent target={target} navigate={navigate} /> : null}
+      {target ? <AskDialogContent target={target} ask={ask} /> : null}
     </Dialog>
   );
 });

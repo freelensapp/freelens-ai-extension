@@ -1,4 +1,4 @@
-import { observable } from "mobx";
+import { observable, runInAction } from "mobx";
 
 import type { AskTarget } from "../../../common/chat/ask";
 
@@ -8,7 +8,7 @@ import type { AskTarget } from "../../../common/chat/ask";
 // are all in the bundle of one cluster frame.
 
 const target = observable.box<AskTarget | undefined>(undefined, { deep: false });
-const prompt = observable.box<string | undefined>(undefined);
+const prompts = observable.map<string, string>();
 
 export const askDialog = {
   get target(): AskTarget | undefined {
@@ -18,16 +18,14 @@ export const askDialog = {
   close: () => target.set(undefined),
 };
 
-/** The prompt of the dialog that waits for the chat. */
-export const pendingPrompt = {
-  get value(): string | undefined {
-    return prompt.get();
-  },
-  set: (value: string) => prompt.set(value),
+/** The prompts of the dialog, each waiting for the chat of its dock tab. */
+export const pendingPrompts = {
+  get: (tabId: string): string | undefined => prompts.get(tabId),
+  set: (tabId: string, prompt: string) => runInAction(() => prompts.set(tabId, prompt)),
   /** Hands the prompt over, once. */
-  take: (): string | undefined => {
-    const value = prompt.get();
-    prompt.set(undefined);
-    return value;
+  take: (tabId: string): string | undefined => {
+    const prompt = prompts.get(tabId);
+    runInAction(() => prompts.delete(tabId));
+    return prompt;
   },
 };

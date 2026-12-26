@@ -79,6 +79,22 @@ export class ChatSessionStore extends Common.Store.ExtensionStore<ChatSessionMod
     this.sessions = { ...this.sessions, [clusterId]: { ...this.session(clusterId), ...partial } };
   }
 
+  /** The key of a chat: the one of the page has the id of the cluster, one in a dock tab the id of the tab too. */
+  static chatKey(clusterId: string, tabId?: string): string {
+    return tabId ? `${clusterId}/${tabId}` : clusterId;
+  }
+
+  /** The dock tabs of the cluster that have a chat. */
+  getTabIds(clusterId: string): string[] {
+    const prefix = `${clusterId}/`;
+    return Object.keys(this.sessions).flatMap((key) => (key.startsWith(prefix) ? [key.slice(prefix.length)] : []));
+  }
+
+  delete(key: string): void {
+    const { [key]: _, ...others } = this.sessions;
+    this.sessions = others;
+  }
+
   getMessages(clusterId: string): MessageObject[] {
     return this.session(clusterId).messages;
   }
