@@ -238,6 +238,9 @@ Kubernetes tools"), and the views use the host's `KubeEvent` only. So
   has the transcript, the counters and the run in progress of the frame's cluster.
   It outlives the chat page: a run goes on while the user is on another page, and
   the page finds the answer, and Stop, when it opens again. The store gets a copy.
+- **The transcript** follows an answer only while the user has not scrolled up. A
+  message of the user's own, a prompt or "Explain", goes to the end in any case, or an
+  approval that comes next would wait out of sight.
 - **The prompt field** (`components/composer/`). An action of the chat is an entry of
   its `commands`, which are in the "/" menu and are slash commands too. While a
   run is in progress or an approval waits, the field sends nothing, and "Send" is

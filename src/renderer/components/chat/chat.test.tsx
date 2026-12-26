@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatSessionStore, PreferencesStore } from "../../../common/store";
 import { getFromBridge, streamFromBridge } from "../../business/bridge/bridge-client";
-import { getExplainMessage, getInterruptMessage } from "../../business/objects/message-object-provider";
+import { getExplainMessage, getInterruptMessage, getTextMessage } from "../../business/objects/message-object-provider";
 import { getChatSession } from "../../business/service/chat-session";
 import { ApplicationContextProvider } from "../../context/application-context";
 import { Chat } from "./chat";
@@ -13,6 +13,7 @@ import { Chat } from "./chat";
 import type { Renderer } from "@freelensapp/extensions";
 
 import type { ApprovalRequest } from "../../../common/bridge/protocol";
+import type { MessageObject } from "../../../common/objects/message-object";
 
 vi.mock("../../business/bridge/bridge-client", () => ({
   streamFromBridge: vi.fn(),
@@ -109,5 +110,26 @@ describe("Chat", () => {
 
     expect(session.tokenUsage).toEqual({ input: 300, cached: 0, output: 20 });
     expect(session.lastInputTokens).toBe(5008);
+  });
+
+  it("goes to the end of the transcript when a prompt is sent", async () => {
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(5000);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(500);
+    PreferencesStore.getInstanceOrCreate<PreferencesStore>().explainEvent = {} as MessageObject;
+    const session = getChatSession("default");
+    session.update({ messages: [getTextMessage("Hello", true), getTextMessage("Hi", false)] });
+    await renderChat();
+    const transcript = document.querySelector<HTMLElement>('[class*="_transcript_"]')!;
+    transcript.scrollTop = 100;
+    fireEvent.scroll(transcript);
+    expect(screen.getByText("Jump to latest")).toBeDefined();
+
+    // An answer leaves the user where they read.
+    await act(async () => session.update({ messages: [...session.messages, getTextMessage("More", false)] }));
+    expect(transcript.scrollTop).toBe(100);
+
+    await act(async () => session.update({ messages: [...session.messages, getTextMessage("Fix it", true)] }));
+    expect(transcript.scrollTop).toBe(5000);
+    expect(screen.queryByText("Jump to latest")).toBeNull();
   });
 });

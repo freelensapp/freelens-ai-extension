@@ -27,6 +27,12 @@ export const useChatHook = () => {
     if (atEnd) scrollToEnd();
   }, [chatMessages, atEnd]);
 
+  // Whoever sends a prompt wants to see what comes of it, an approval above all.
+  const lastSentId = chatMessages.findLast(({ sent }) => sent)?.messageId;
+  useEffect(() => {
+    if (lastSentId) jumpToEnd();
+  }, [lastSentId]);
+
   // An editor of a code block gets its height after the render that adds it, and
   // the prompt field takes its height from the transcript.
   useEffect(() => {
