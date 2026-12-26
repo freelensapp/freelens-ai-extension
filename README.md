@@ -17,8 +17,8 @@ allow it more, asks for your approval before it changes anything.
 extension, so there is no other AI agent, command line tool or server to install.
 Connect it to:
 
-- a model on your own computer or network, served by [Ollama](https://ollama.com)
-  or by any other server with an OpenAI-compatible API;
+- a model on your own computer or network, served by [Ollama](https://ollama.com),
+  [LM Studio](https://lmstudio.ai) or any other server with an OpenAI-compatible API;
 - a gateway, such as the [LiteLLM](https://github.com/BerriAI/litellm) of your
   company;
 - OpenAI, Anthropic or Google Gemini, with your API key.
@@ -121,6 +121,19 @@ OpenAI section:
 
 For a model that thinks for long before it answers, turn on **Disable thinking
 mode**. It needs a recent Ollama, and a few models think anyway.
+
+### LM Studio
+
+[LM Studio](https://lmstudio.ai) works in the same way. Start its server, and in the OpenAI
+section:
+
+- set the **Base URL** to `http://localhost:1234/v1`;
+- save any text as the **API key**, unless you turned on authentication in LM Studio;
+- add a model from the list. Choose one that supports tool use.
+
+Load the model with a context of at least 16,384 tokens, and more if your memory allows
+it: the instructions and the tools of the agent take more than 4,000 of them, and a list
+of ten pods about 20,000. LM Studio cuts what does not fit without an error.
 
 ### Gateways and other OpenAI-compatible APIs
 
