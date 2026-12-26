@@ -8,13 +8,18 @@ import { isPersistedMode, type PermissionMode } from "../../common/agent/permiss
 import { BridgeRoute } from "../../common/bridge/protocol";
 import { MessageType } from "../../common/objects/message-type";
 import { modelKey } from "../../common/provider/model-list";
-import { computeSessionCost, type ModelPricingMap } from "../../common/provider/model-pricing";
+import {
+  computeSessionCost,
+  formatCost,
+  isOverCostLimit,
+  type ModelPricingMap,
+} from "../../common/provider/model-pricing";
 import { resolveMaxInputTokens } from "../../common/service/session-compaction";
 import { emptyTokenUsage, addTokenUsage as sumTokenUsage, type TokenUsage } from "../../common/service/token-usage";
 import { PreferencesStore } from "../../common/store";
 import { getFromBridge, postToBridge } from "../business/bridge/bridge-client";
 import { getActiveClusterId } from "../business/cluster/active-cluster";
-import { getTextMessage } from "../business/objects/message-object-provider";
+import { getNoticeMessage, getTextMessage } from "../business/objects/message-object-provider";
 import { getChatSession } from "../business/service/chat-session";
 import useLog from "../utils/logger/logger-service";
 
@@ -186,14 +191,33 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
   const updateLastMessageReasoning = (newText: string) =>
     updateAgentMessage((message) => ({ ...message, reasoning: (message.reasoning ?? "") + newText }));
 
-  const addTokenUsage = (usage: TokenUsage) => session.update({ tokenUsage: sumTokenUsage(session.tokenUsage, usage) });
-
   const setLastInputTokens = (lastInputTokens: number) => session.update({ lastInputTokens });
 
   const setLastPeakInputTokens = (peakInputTokens: number) => session.update({ peakInputTokens });
 
   const { selection } = preferencesStore;
   const selectedPricing = selection && modelPricing[modelKey(selection)];
+
+  // Tells once that the chat has reached its cost limit: with the usage that takes it
+  // there. The agent goes on, as a run cut off between two changes is worse.
+  const addTokenUsage = (usage: TokenUsage) => {
+    const tokenUsage = sumTokenUsage(session.tokenUsage, usage);
+    if (selectedPricing) {
+      const limit = preferencesStore.sessionCostLimit;
+      const cost = computeSessionCost(tokenUsage, selectedPricing);
+      if (
+        isOverCostLimit(cost, limit) &&
+        !isOverCostLimit(computeSessionCost(session.tokenUsage, selectedPricing), limit)
+      ) {
+        addMessage(
+          getNoticeMessage(
+            `This chat has cost about ${formatCost(cost)} and reached its limit of ${formatCost(limit)}. The agent goes on.`,
+          ),
+        );
+      }
+    }
+    session.update({ tokenUsage });
+  };
 
   // Max input tokens for the selected model, from the pricing data already
   // fetched for the cost estimate. Falls back to a conservative default for

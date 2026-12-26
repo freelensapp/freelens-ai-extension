@@ -180,6 +180,14 @@ describe("Composer", () => {
 
     fireEvent.click(button("Cost of this chat: $3.00 of the limit of $4.00. Show details."));
     expect(screen.getByText("$3.00 / $4.00 (75%)")).toBeDefined();
+    expect(screen.queryByText(/^Over the limit/)).toBeNull();
+
+    act(() => {
+      preferences().sessionCostLimit = 2;
+    });
+    expect(screen.getByText("Over the limit of $2.00")).toBeDefined();
+    fireEvent.click(button("Change the limit"));
+    expect(extension.navigateToPreferences).toHaveBeenCalledTimes(1);
 
     act(() => {
       preferences().sessionCostLimit = 0;

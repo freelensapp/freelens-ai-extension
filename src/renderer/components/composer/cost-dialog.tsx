@@ -1,20 +1,31 @@
+import { Renderer } from "@freelensapp/extensions";
 import { observer } from "mobx-react";
-import { formatCost } from "../../../common/provider/model-pricing";
+import { formatCost, isOverCostLimit } from "../../../common/provider/model-pricing";
 import { PreferencesStore } from "../../../common/store";
 import { useApplicationStatusStore } from "../../context/application-context";
 import { Dialog } from "../dialog";
 import { DialogRow, formatShare, formatTokens } from "./dialog-row";
 import styles from "./dialogs.module.scss";
 
+const {
+  Component: { Button },
+} = Renderer;
+
 /** What the chat has used and cost since it was cleared. */
 export const CostDialog = observer(({ onClose }: { onClose: () => void }) => {
-  const { selectedModel, tokenUsage, sessionCost } = useApplicationStatusStore();
+  const { selectedModel, tokenUsage, sessionCost, navigateToPreferences } = useApplicationStatusStore();
   const { sessionCostLimit } = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
   const { input, cached, cacheWrite, output } = tokenUsage;
   const cost = sessionCost === undefined ? "Unknown for this model" : formatCost(sessionCost);
 
   return (
     <Dialog title="Cost of this chat" onClose={onClose}>
+      {sessionCost !== undefined && isOverCostLimit(sessionCost, sessionCostLimit) && (
+        <div className={styles.header}>
+          <div className={styles.error}>Over the limit of {formatCost(sessionCostLimit)}</div>
+          <Button primary label="Change the limit" onClick={navigateToPreferences} />
+        </div>
+      )}
       <DialogRow
         name="Estimated cost"
         value={

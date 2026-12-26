@@ -112,6 +112,7 @@
 }
 
 .header {
+  margin-bottom: 0.6rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -131,7 +132,7 @@
 .bar {
   display: flex;
   height: 0.5rem;
-  margin: 0.6rem 0;
+  margin-bottom: 0.6rem;
   border-radius: 999px;
   overflow: hidden;
   background: rgba(127, 127, 127, 0.25);

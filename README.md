@@ -212,9 +212,10 @@ Auto and YOLO are not remembered after a restart of Freelens.
 - The first ring next to the prompt shows how full the context of the model is. Click
   it to see what fills it, from the definitions of the tools to the largest results,
   and to compact the conversation.
-- The second ring shows the estimated cost of the chat against your limit, which only
-  warns. Click it for the token counts. A model without a known price, such as a local
-  one, has no such ring; its token counts are in **Cost** of the "/" menu.
+- The second ring shows the estimated cost of the chat against your limit. A note in
+  the chat tells when the limit is reached, and the agent goes on. Click the ring for
+  the token counts. A model without a known price, such as a local one, has no such
+  ring; its token counts are in **Cost** of the "/" menu.
 - A long conversation is compacted before it outgrows the context of the model.
 
 ## Preferences

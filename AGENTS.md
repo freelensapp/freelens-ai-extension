@@ -242,10 +242,12 @@ Kubernetes tools"), and the views use the host's `KubeEvent` only. So
   its `commands`, which are in the "/" menu and are slash commands too. While a
   run is in progress or an approval waits, the field sends nothing, and "Send" is
   "Stop". The cost ring compares the estimated cost of the chat with
-  `sessionCostLimit`; it only warns. Each ring opens a dialog of its own. The parts in
-  the one of the context are estimated in main, which has the conversation, and
-  `contextUsage` fits them to the size that the ring shows, so that the two differ
-  only before the first answer and right after a compaction.
+  `sessionCostLimit`. The usage that reaches the limit adds a notice to the transcript
+  (`addTokenUsage` of the application context), and nothing stops the run.
+  Each ring opens a dialog of its own. The parts in the one of the context are estimated
+  in main, which has the conversation, and `contextUsage` fits them to the size that the
+  ring shows, so that the two differ only before the first answer and right after a
+  compaction.
 - **Tool calls** are messages of the transcript, one line each
   (`components/tool-line/`), and the text after one starts a new message. A call
   without an outcome runs or waits on an approval; whatever ends a run without

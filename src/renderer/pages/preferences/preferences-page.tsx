@@ -246,8 +246,8 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
       <div className={styles.sectionTitle}>Chat</div>
       <div className={styles.label}>Cost limit of a chat, in US dollars</div>
       <div className={styles.hint}>
-        The cost ring next to the prompt fills up to this amount, turns amber at 70% of it and red at 90%. It only
-        warns: the agent goes on. 0 turns it off.
+        The cost ring next to the prompt fills up to this amount, turns amber at 70% of it and red at 90%. A note in the
+        chat tells when it is reached; the agent goes on. 0 turns it off.
       </div>
       <Input type="number" min={0} step={0.5} {...sessionCostLimitField} />
       <div className={styles.label}>Your ready questions</div>
