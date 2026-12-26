@@ -13,6 +13,7 @@ import { Composer } from "./composer";
 
 import type { Renderer } from "@freelensapp/extensions";
 
+import type { ContextResponse } from "../../../common/bridge/protocol";
 import type { MessageObject } from "../../../common/objects/message-object";
 
 vi.mock("../../business/bridge/bridge-client", () => ({
@@ -25,6 +26,20 @@ const preferences = () => PreferencesStore.getInstanceOrCreate<PreferencesStore>
 const extension = { navigateToPreferences: vi.fn() };
 const gpt = { provider: AIProviders.OPEN_AI, name: "gpt-5.5" };
 
+const contextResponse: ContextResponse = {
+  instructions: 50,
+  tools: 150,
+  toolCount: 13,
+  summary: 0,
+  prompts: 20,
+  answers: 30,
+  toolCalls: 10,
+  toolResults: 240,
+  turns: 2,
+  maxTurns: 5,
+  largestResults: [{ toolName: "freelens_resources", summary: "Pod", tokens: 200 }],
+};
+
 let consoleError: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
@@ -32,13 +47,11 @@ beforeEach(() => {
   preferences().models = [gpt, { ...gpt, name: "gpt-5.4" }];
   preferences().savedKeys = [AIProviders.OPEN_AI];
   preferences().aiProxyPort = 4321;
-  vi.mocked(getFromBridge).mockImplementation(async (path) =>
-    path === "/agent/tools"
-      ? { tools: [{ name: "freelens_resources", description: "Lists resources" }] }
-      : {
-          [modelKey(gpt)]: { inputCostPerToken: 1, outputCostPerToken: 1, maxInputTokens: 1000 },
-        },
-  );
+  vi.mocked(getFromBridge).mockImplementation(async (path) => {
+    if (path === "/agent/tools") return { tools: [{ name: "freelens_resources", description: "Lists resources" }] };
+    if (path === "/agent/context") return contextResponse;
+    return { [modelKey(gpt)]: { inputCostPerToken: 1, outputCostPerToken: 1, maxInputTokens: 1000 } };
+  });
   vi.mocked(postToBridge).mockResolvedValue({});
   vi.mocked(streamFromBridge).mockImplementation(async function* () {});
 });
@@ -114,7 +127,7 @@ describe("Composer", () => {
     await renderComposer();
 
     type("/");
-    expect(within(screen.getByRole("listbox")).getAllByRole("option")).toHaveLength(6);
+    expect(within(screen.getByRole("listbox")).getAllByRole("option")).toHaveLength(7);
     await press("ArrowDown");
     await press("Enter");
     expect(field().value).toBe("/tools");
@@ -165,13 +178,58 @@ describe("Composer", () => {
     saveChat({ output: 3 });
     await renderComposer();
 
-    fireEvent.click(button("Cost of this chat: $3.00 of the limit of $4.00. Open usage."));
+    fireEvent.click(button("Cost of this chat: $3.00 of the limit of $4.00. Show details."));
     expect(screen.getByText("$3.00 / $4.00 (75%)")).toBeDefined();
+    expect(screen.queryByText(/^Over the limit/)).toBeNull();
+
+    act(() => {
+      preferences().sessionCostLimit = 2;
+    });
+    expect(screen.getByText("Over the limit of $2.00")).toBeDefined();
+    fireEvent.click(button("Change the limit"));
+    expect(extension.navigateToPreferences).toHaveBeenCalledTimes(1);
 
     act(() => {
       preferences().sessionCostLimit = 0;
     });
-    expect(button("Cost of this chat: $3.00. Open usage.")).toBeDefined();
+    expect(button("Cost of this chat: $3.00. Show details.")).toBeDefined();
+  });
+
+  it("shows what fills the context, apart from the cost", async () => {
+    saveChat({ lastInputTokens: 500 });
+    await renderComposer();
+
+    fireEvent.click(button("Context 50% used. Show details."));
+    const dialog = within(screen.getByRole("dialog", { name: "Context" }));
+
+    expect(await dialog.findByText("500 / 1,000 tokens (50%)")).toBeDefined();
+    expect(dialog.getByText("Definitions of the tools (13)")).toBeDefined();
+    expect(dialog.getByText("240 (24%)")).toBeDefined();
+    expect(dialog.getByText("Read resources Pod")).toBeDefined();
+    expect(dialog.getByText("2 of 5")).toBeDefined();
+    expect(dialog.queryByText(/cost/i)).toBeNull();
+    expect(dialog.queryByText(/is not known/)).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(dialog.getByRole("button", { name: "Compact now" }));
+    });
+    expect(postToBridge).toHaveBeenCalledWith(
+      "/agent/compact",
+      expect.objectContaining({ dropOnFailure: false }),
+      expect.anything(),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("tells that the limit of a model is assumed, and that nothing is left to compact", async () => {
+    preferences().selectModel({ ...gpt, name: "gpt-5.4" });
+    await renderComposer();
+
+    fireEvent.click(button(/^Context 0% used/));
+    const dialog = within(screen.getByRole("dialog", { name: "Context" }));
+
+    expect(await dialog.findByText(/limit of this model is not known, so 128,000 tokens are assumed/)).toBeDefined();
+    expect((dialog.getByRole("button", { name: "Compact now" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("shows no cost of a model without a known price", async () => {

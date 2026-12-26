@@ -449,6 +449,27 @@ describe("AgentRuntime with MCP", () => {
     preferences().mcpEnabled = true;
   });
 
+  it("tells what fills the context of the agent that is active, without calling the model", async () => {
+    const { mcpClients } = fakeMcpClients();
+    preferences().mcpEnabled = false;
+    const runtime = createRuntime(mcpClients);
+    await collect(runtime.run(request("cluster-a", "first"), new AbortController().signal));
+
+    const freelens = await runtime.context({ clusterId: "cluster-a", conversationId: "t1" });
+    expect(freelens.toolCount).toBe((await runtime.tools("cluster-a")).length);
+    expect(freelens.instructions).toBeGreaterThan(100);
+    expect(freelens.tools).toBeGreaterThan(100);
+    expect(freelens).toMatchObject({ prompts: 2, turns: 1 });
+    expect(await runtime.context({ clusterId: "cluster-b", conversationId: "t1" })).toMatchObject({ turns: 0 });
+
+    preferences().mcpEnabled = true;
+    expect(await runtime.context({ clusterId: "cluster-a", conversationId: "t1" })).toMatchObject({
+      instructions: 0,
+      toolCount: 1,
+      turns: 0,
+    });
+  });
+
   it("runs the MCP agent of the cluster with the tools of the cluster's servers", async () => {
     const { mcpClients } = fakeMcpClients();
     const runtime = createRuntime(mcpClients);

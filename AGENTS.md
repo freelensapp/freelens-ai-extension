@@ -242,7 +242,12 @@ Kubernetes tools"), and the views use the host's `KubeEvent` only. So
   its `commands`, which are in the "/" menu and are slash commands too. While a
   run is in progress or an approval waits, the field sends nothing, and "Send" is
   "Stop". The cost ring compares the estimated cost of the chat with
-  `sessionCostLimit`; it only warns.
+  `sessionCostLimit`. The usage that reaches the limit adds a notice to the transcript
+  (`addTokenUsage` of the application context), and nothing stops the run.
+  Each ring opens a dialog of its own. The parts in the one of the context are estimated
+  in main, which has the conversation, and `contextUsage` fits them to the size that the
+  ring shows, so that the two differ only before the first answer and right after a
+  compaction.
 - **Tool calls** are messages of the transcript, one line each
   (`components/tool-line/`), and the text after one starts a new message. A call
   without an outcome runs or waits on an approval; whatever ends a run without
@@ -1327,14 +1332,15 @@ The caller's `Origin` is reflected, not `*`: the frames are served from
 a wrong method `405`, and a failure before a stream starts `500` with
 `{ "error": message }`.
 
-| Route                 | Request                                             | Answer                                       |
-| --------------------- | --------------------------------------------------- | -------------------------------------------- |
-| `POST /agent/run`     | `{ clusterId, conversationId, input, namespaces? }` | SSE of run events                            |
-| `POST /agent/explain` | `{ clusterId, text }`                               | SSE of `text` events                         |
-| `POST /agent/compact` | `{ clusterId, conversationId, dropOnFailure }`      | `{ contextTokens }`                          |
-| `POST /agent/clear`   | `{ clusterId, conversationId }`                     | `{}`                                         |
-| `GET /agent/tools`    | `?clusterId=`                                       | `{ tools: [{ name, description }] }`         |
-| `GET /model/pricing`  |                                                     | the pricing of the models of the preferences |
+| Route                 | Request                                             | Answer                                          |
+| --------------------- | --------------------------------------------------- | ----------------------------------------------- |
+| `POST /agent/run`     | `{ clusterId, conversationId, input, namespaces? }` | SSE of run events                               |
+| `POST /agent/explain` | `{ clusterId, text }`                               | SSE of `text` events                            |
+| `POST /agent/compact` | `{ clusterId, conversationId, dropOnFailure }`      | `{ contextTokens }`                             |
+| `POST /agent/clear`   | `{ clusterId, conversationId }`                     | `{}`                                            |
+| `GET /agent/tools`    | `?clusterId=`                                       | `{ tools: [{ name, description }] }`            |
+| `GET /agent/context`  | `?clusterId=&conversationId=`                       | the parts of the context, in approximate tokens |
+| `GET /model/pricing`  |                                                     | the pricing of the models of the preferences    |
 
 The `input` of a run is `{ kind: "message", text }`, a prompt, or
 `{ kind: "resume", answer, approvalId }`, the answer to the approval that the `approvalId` of its `interrupt` names. A stream is `text/event-stream`, one

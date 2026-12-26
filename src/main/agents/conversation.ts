@@ -221,15 +221,21 @@ export const trimHistory = (messages: readonly ModelMessage[], turns = HISTORY_T
   return [...messages];
 };
 
+const SUMMARY_HEADING = "Summary of the earlier (compacted) conversation:\n";
+
 /** What takes the place of a compacted conversation. */
 export const summaryMessage = (summary: string): ModelMessage => ({
   role: "user",
-  content: `Summary of the earlier (compacted) conversation:\n${summary}`,
+  content: `${SUMMARY_HEADING}${summary}`,
 });
+
+export const isSummaryMessage = ({ role, content }: ModelMessage): boolean =>
+  role === "user" && typeof content === "string" && content.startsWith(SUMMARY_HEADING);
 
 // The text of a part that the next request re-sends: the text, the input of a
 // tool call and the output of a tool result. Reasoning is left out.
-const partText = (part: { type: string } & Record<string, unknown>): string => {
+export const partText = (messagePart: { type: string }): string => {
+  const part = messagePart as { type: string } & Record<string, unknown>;
   switch (part.type) {
     case "text":
       return typeof part.text === "string" ? part.text : "";
@@ -248,9 +254,7 @@ const partText = (part: { type: string } & Record<string, unknown>): string => {
 };
 
 export const messageText = (message: ModelMessage): string =>
-  typeof message.content === "string"
-    ? message.content
-    : message.content.map((part) => partText(part as { type: string } & Record<string, unknown>)).join("");
+  typeof message.content === "string" ? message.content : message.content.map(partText).join("");
 
 /** The approximate token count of the conversation that the next request re-sends. */
 export const approximateConversationTokens = (messages: readonly ModelMessage[]): number =>

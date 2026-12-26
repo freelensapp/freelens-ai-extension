@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { computeSessionCost, formatCost, parseModelInfo, parseModelInfoResponse, parsePriceMap } from "./model-pricing";
+import {
+  computeSessionCost,
+  formatCost,
+  isOverCostLimit,
+  parseModelInfo,
+  parseModelInfoResponse,
+  parsePriceMap,
+} from "./model-pricing";
 
 describe("parseModelInfo", () => {
   it("reads costs and limits from a LiteLLM model-info record", () => {
@@ -136,5 +143,13 @@ describe("formatCost", () => {
 
   it("uses four decimals for sub-cent non-zero amounts", () => {
     expect(formatCost(0.0042)).toBe("$0.0042");
+  });
+});
+
+describe("isOverCostLimit", () => {
+  it("is so from the limit on, and never without a limit", () => {
+    expect(isOverCostLimit(4.99, 5)).toBe(false);
+    expect(isOverCostLimit(5, 5)).toBe(true);
+    expect(isOverCostLimit(100, 0)).toBe(false);
   });
 });

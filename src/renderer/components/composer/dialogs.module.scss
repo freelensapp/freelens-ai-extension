@@ -71,7 +71,7 @@
   }
 }
 
-.group + .group {
+* + .group {
   margin-top: 1.2rem;
 }
 
@@ -92,6 +92,7 @@
 }
 
 .value {
+  flex: none;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -100,4 +101,52 @@
   margin-top: 0.3rem;
   font-size: 0.8em;
   opacity: 0.7;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.header {
+  margin-bottom: 0.6rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.summary {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-model {
+  font-size: 0.85em;
+  opacity: 0.7;
+}
+
+.bar {
+  display: flex;
+  height: 0.5rem;
+  margin-bottom: 0.6rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(127, 127, 127, 0.25);
+}
+
+.segment {
+  flex: none;
+  min-width: 1px;
+}
+
+.swatch {
+  flex: none;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 3px;
+  background: rgba(127, 127, 127, 0.25);
 }

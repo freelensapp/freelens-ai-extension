@@ -157,3 +157,6 @@ export const formatCost = (cost: number): string => {
   }
   return `$${cost.toFixed(2)}`;
 };
+
+/** Whether the cost is at the limit or over it; a limit of 0 is none. */
+export const isOverCostLimit = (cost: number, limit: number): boolean => limit > 0 && cost >= limit;

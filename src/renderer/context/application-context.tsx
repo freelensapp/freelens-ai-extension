@@ -8,13 +8,18 @@ import { isPersistedMode, type PermissionMode } from "../../common/agent/permiss
 import { BridgeRoute } from "../../common/bridge/protocol";
 import { MessageType } from "../../common/objects/message-type";
 import { modelKey } from "../../common/provider/model-list";
-import { computeSessionCost, type ModelPricingMap } from "../../common/provider/model-pricing";
+import {
+  computeSessionCost,
+  formatCost,
+  isOverCostLimit,
+  type ModelPricingMap,
+} from "../../common/provider/model-pricing";
 import { resolveMaxInputTokens } from "../../common/service/session-compaction";
 import { emptyTokenUsage, addTokenUsage as sumTokenUsage, type TokenUsage } from "../../common/service/token-usage";
 import { PreferencesStore } from "../../common/store";
 import { getFromBridge, postToBridge } from "../business/bridge/bridge-client";
 import { getActiveClusterId } from "../business/cluster/active-cluster";
-import { getTextMessage } from "../business/objects/message-object-provider";
+import { getNoticeMessage, getTextMessage } from "../business/objects/message-object-provider";
 import { getChatSession } from "../business/service/chat-session";
 import useLog from "../utils/logger/logger-service";
 
@@ -23,6 +28,7 @@ import type { Renderer } from "@freelensapp/extensions";
 import type {
   CompactRequest,
   CompactResponse,
+  ContextResponse,
   ModelPricingResponse,
   ToolDescription,
   ToolResultView,
@@ -60,7 +66,7 @@ export interface AppContextType {
   // the compaction decision; updated live as the run progresses.
   lastInputTokens: number;
   // Largest single LLM call's input tokens in the last run - a transient
-  // intra-turn spike shown only in the usage dialog, never used to size the
+  // intra-turn spike shown only in the context dialog, never used to size the
   // gauge or trigger compaction.
   lastPeakInputTokens: number;
   addTokenUsage: (usage: TokenUsage) => void;
@@ -69,6 +75,8 @@ export interface AppContextType {
   // Max input tokens for the selected model from the fetched pricing data,
   // falling back to a conservative default for unknown models.
   getMaxInputTokens: () => number;
+  // Whether that is the limit of the model, not the default.
+  isMaxInputTokensKnown: boolean;
   // Has main replace the conversation of the agent with a summary of it.
   // `dropOnFailure`: see `CompactRequest`.
   compactSession: (dropOnFailure: boolean, signal: AbortSignal) => Promise<void>;
@@ -86,6 +94,8 @@ export interface AppContextType {
   clearChat: () => Promise<void>;
   changeInterruptStatus: (id: string, status: boolean) => void;
   getAvailableTools: () => Promise<ToolDescription[]>;
+  // What fills the context of the model, from the conversation in main.
+  getContext: () => Promise<ContextResponse>;
   // Opens this extension's preferences tab, in the root frame.
   navigateToPreferences: () => void;
 }
@@ -181,14 +191,33 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
   const updateLastMessageReasoning = (newText: string) =>
     updateAgentMessage((message) => ({ ...message, reasoning: (message.reasoning ?? "") + newText }));
 
-  const addTokenUsage = (usage: TokenUsage) => session.update({ tokenUsage: sumTokenUsage(session.tokenUsage, usage) });
-
   const setLastInputTokens = (lastInputTokens: number) => session.update({ lastInputTokens });
 
   const setLastPeakInputTokens = (peakInputTokens: number) => session.update({ peakInputTokens });
 
   const { selection } = preferencesStore;
   const selectedPricing = selection && modelPricing[modelKey(selection)];
+
+  // Tells once that the chat has reached its cost limit: with the usage that takes it
+  // there. The agent goes on, as a run cut off between two changes is worse.
+  const addTokenUsage = (usage: TokenUsage) => {
+    const tokenUsage = sumTokenUsage(session.tokenUsage, usage);
+    if (selectedPricing) {
+      const limit = preferencesStore.sessionCostLimit;
+      const cost = computeSessionCost(tokenUsage, selectedPricing);
+      if (
+        isOverCostLimit(cost, limit) &&
+        !isOverCostLimit(computeSessionCost(session.tokenUsage, selectedPricing), limit)
+      ) {
+        addMessage(
+          getNoticeMessage(
+            `This chat has cost about ${formatCost(cost)} and reached its limit of ${formatCost(limit)}. The agent goes on.`,
+          ),
+        );
+      }
+    }
+    session.update({ tokenUsage });
+  };
 
   // Max input tokens for the selected model, from the pricing data already
   // fetched for the cost estimate. Falls back to a conservative default for
@@ -217,6 +246,8 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
   };
 
   const getAvailableTools = async () => (await getFromBridge<ToolsResponse>(BridgeRoute.tools, { clusterId })).tools;
+
+  const getContext = () => getFromBridge<ContextResponse>(BridgeRoute.context, { clusterId, conversationId });
 
   // The chat runs in the cluster frame and the preferences live in the root
   // frame; `navigateToPreferences()` reaches the root frame from here, which
@@ -276,6 +307,7 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
         setLastInputTokens,
         setLastPeakInputTokens,
         getMaxInputTokens,
+        isMaxInputTokensKnown: selectedPricing?.maxInputTokens !== undefined,
         compactSession,
         takeExplainEvent,
         setPermissionMode,
@@ -289,6 +321,7 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
         clearChat,
         changeInterruptStatus,
         getAvailableTools,
+        getContext,
         navigateToPreferences,
       }}
     >

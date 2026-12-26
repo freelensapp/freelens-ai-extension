@@ -3,7 +3,10 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AIProviders } from "../../common/provider/ai-models";
+import { modelKey } from "../../common/provider/model-list";
 import { ChatSessionStore, PreferencesStore } from "../../common/store";
+import { getFromBridge } from "../business/bridge/bridge-client";
 import { getTextMessage } from "../business/objects/message-object-provider";
 import { ApplicationContextProvider, useApplicationStatusStore } from "./application-context";
 
@@ -88,5 +91,31 @@ describe("ApplicationContextProvider", () => {
     });
 
     expect(screen.getByTestId("mode").textContent).toBe("acceptEdits");
+  });
+
+  it("tells once that the chat has reached its cost limit, and again after a higher one", async () => {
+    const model = { provider: AIProviders.OPEN_AI, name: "gpt-5.5" };
+    const preferences = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
+    preferences.models = [model];
+    preferences.aiProxyPort = 4321;
+    preferences.sessionCostLimit = 5;
+    vi.mocked(getFromBridge).mockResolvedValue({ [modelKey(model)]: { inputCostPerToken: 1, outputCostPerToken: 1 } });
+    await renderProvider();
+    const use = (output: number) => act(async () => context.addTokenUsage({ input: 0, cached: 0, output }));
+    const notices = () => context.chatMessages.map(({ text }) => text);
+
+    await use(4);
+    expect(notices()).toEqual([]);
+    await use(2);
+    await use(1);
+    expect(notices()).toEqual(["This chat has cost about $6.00 and reached its limit of $5.00. The agent goes on."]);
+    expect(context.tokenUsage.output).toBe(7);
+
+    preferences.sessionCostLimit = 8;
+    await use(1);
+    expect(notices()).toHaveLength(2);
+    preferences.sessionCostLimit = 0;
+    await use(100);
+    expect(notices()).toHaveLength(2);
   });
 });

@@ -26,6 +26,9 @@ const TOOLS: Record<string, { title: string; material: string }> = {
   freelens_helm: { title: "Run helm", material: "anchor" },
 };
 
+/** How the chat names a tool; one of an MCP server keeps its own name. */
+export const toolTitle = (toolName: string): string => TOOLS[toolName]?.title ?? toolName;
+
 const PLAIN_TEXT_RESULTS = ["freelens_pod_logs", "freelens_kubectl", "freelens_helm"];
 
 // A denied and a stopped call were the user's decision, so they do not look failed.
