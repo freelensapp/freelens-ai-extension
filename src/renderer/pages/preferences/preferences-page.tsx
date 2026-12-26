@@ -196,9 +196,9 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
         />
         <div className={styles.label}>Context size, in tokens</div>
         <div className={styles.hint}>
-          The context that a model behind your own base URL was loaded with. Leave it empty for LM Studio, which tells
-          it, and for a gateway to the models of the known providers. Results of tools that do not fit are cut, and a
-          note in the chat tells it.
+          The context that a model behind your own base URL was loaded with. Leave it empty for LM Studio and Ollama,
+          which tell it, and for a gateway to the models of the known providers. Results of tools that do not fit are
+          cut, and a note in the chat tells it.
         </div>
         <Input
           type="number"

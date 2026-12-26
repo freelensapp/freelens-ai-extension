@@ -84,7 +84,7 @@ export const fitToContext = (
 };
 
 export interface ContextFitOptions {
-  getContextSize: () => Promise<number | undefined>;
+  getContextSize: (load: { signal?: AbortSignal }) => Promise<number | undefined>;
   // The results were cut for the context of this size.
   onCut: (contextSize: number) => void;
 }
@@ -95,15 +95,15 @@ export interface ContextFitOptions {
  */
 export const contextFitMiddleware = ({ getContextSize, onCut }: ContextFitOptions): LanguageModelMiddleware => {
   let contextSize: number | undefined;
-  // The first request can be the one that loads the model, so a size that is not
-  // known then is asked for once more, and an endpoint that tells none only twice.
+  // With LM Studio the first request can be the one that loads the model, so a size that
+  // is not known then is asked for once more, and an endpoint that tells none only twice.
   let attempts = 2;
   return {
     specificationVersion: "v4",
     transformParams: async ({ params }) => {
       if (contextSize === undefined && attempts > 0) {
         attempts -= 1;
-        contextSize = await getContextSize();
+        contextSize = await getContextSize({ signal: params.abortSignal });
       }
       if (contextSize === undefined) {
         return params;

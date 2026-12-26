@@ -53,11 +53,12 @@ export default class LensExtensionAiMain extends Main.LensExtension {
       { name: this.name, version: this.version },
       () => useModelProvider(this.credentials).getModel(),
       undefined,
-      () =>
+      (load) =>
         resolveContextSize({
           preferences: preferencesStore,
           getApiKey: () => resolveApiKey(this.credentials, AIProviders.OPEN_AI),
           fetch: Main.Util.fetch,
+          load,
         }),
     );
     this.runtime = runtime;

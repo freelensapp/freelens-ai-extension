@@ -1157,9 +1157,11 @@ endpoint. The rest is in `src/main/provider/`:
   by the `/model/pricing` route of the bridge.
 - `context-size.ts` — the context that the model behind the user's own base URL was
   loaded with: `openAIContextSize` of the preferences, else what LM Studio tells at
-  `/api/v1/models` next to `/v1`, for a loaded model only. `max_context_length` there is
-  what the model could have, never the limit. The API of OpenAI and the other providers
-  get none, as the price list knows their limits. Ollama is not asked yet.
+  `/api/v1/models` next to `/v1`, or Ollama at `/api/ps`, both for a loaded model only.
+  `max_context_length` of LM Studio is what the model could have, never the limit. Of
+  Ollama only the size of a `gguf` model counts: its engine for MLX (`safetensors`) takes
+  a longer prompt whole, whatever size is told. The API of OpenAI and the other providers
+  get none, as the price list knows their limits.
 - `model-discovery.ts` — the names of the models that a provider lists for the key,
   for the picker of the preferences (`model-picker.tsx`), which asks each time it is
   opened. The preferences are in the root frame, which gets no token of the bridge,
@@ -1499,8 +1501,9 @@ before a prompt that would not fit into the context of the model.
 ### A small context
 
 A local model is often loaded with a small part of the context it could have, and its
-server may cut what does not fit without an error. LM Studio does so: the model never
-sees the result of its call, and makes the same call until the steps run out. When
+server may cut what does not fit without an error. LM Studio and Ollama do so, Ollama
+down to half of the context: the model never sees the result of its call, and makes the
+same call until the steps run out. When
 `context-size.ts` knows the size, `contextFitMiddleware` (`context-fit.ts`) therefore
 fits every request of a run into 80% of it. It wraps the model, since only there the
 instructions, the definitions of the tools and the messages are together.
@@ -1513,9 +1516,11 @@ instructions, the definitions of the tools and the messages are together.
   whose summary is made of the cut results too.
 - When the rest alone does not fit, as the tools do not into 4,096 tokens, the run ends
   with an error that says so, before a request.
-- The first request may be the one that loads the model, so the size is asked for again
-  before the second one, and by the renderer after each run. That first request is not
-  checked.
+- The first request may be the one that loads the model. A run has Ollama load it before
+  that, with a request without a prompt (`load` of `resolveContextSize`); the ring only
+  asks, as it must not load a model that nobody uses. LM Studio has no such request here,
+  so its size is asked for again before the second request, and the first one is not
+  checked. The renderer asks after each run.
 - A size from the price list only feeds the ring and the compaction: the providers refuse
   a request that is too large with an error of their own.
 

@@ -122,6 +122,13 @@ OpenAI section:
 For a model that thinks for long before it answers, turn on **Disable thinking
 mode**. It needs a recent Ollama, and a few models think anyway.
 
+Ollama picks the context by the memory of the graphics card, and with less than 24 GiB
+it is 4,096 tokens, too few for the instructions and the tools of the agent. Set a larger
+one in the settings of Ollama, or with the variable `OLLAMA_CONTEXT_LENGTH` of
+`ollama serve`: at least 16,384 tokens, and more if your memory allows it. A list of ten
+pods takes about 20,000. The extension asks Ollama for the size, cuts the results of tools
+that do not fit, and tells you so in the chat.
+
 ### LM Studio
 
 [LM Studio](https://lmstudio.ai) works in the same way. Start its server, and in the OpenAI
@@ -131,13 +138,11 @@ section:
 - save any text as the **API key**, unless you turned on authentication in LM Studio;
 - add a model from the list. Choose one that supports tool use.
 
-Load the model with a context of at least 16,384 tokens, and more if your memory allows
-it: the instructions and the tools of the agent take more than 4,000 of them, and a list
-of ten pods about 20,000. The extension asks LM Studio for the size, cuts the results of
-tools that do not fit, and tells you so in the chat.
+Load the model with a context of at least 16,384 tokens, for the same reasons as with
+Ollama. The extension asks LM Studio for the size too.
 
-For another server with a small context, Ollama included, type the size into
-**Context size** of the OpenAI section. Without it 128,000 tokens are assumed.
+For another server with a small context, type the size into **Context size** of the OpenAI
+section. Without it 128,000 tokens are assumed.
 
 ### Gateways and other OpenAI-compatible APIs
 

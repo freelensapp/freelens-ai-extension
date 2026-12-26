@@ -70,8 +70,9 @@ export class AgentRuntime {
     // mock model.
     private readonly getModel: () => Promise<LanguageModel>,
     private readonly mcpClients: McpClients = new McpClients(),
-    // The context of the selected model, when it is known, read for every run.
-    readonly getContextSize: () => Promise<number | undefined> = async () => undefined,
+    // The context of the selected model, when it is known, read for every run. With
+    // `load` a server may load the model to tell it.
+    readonly getContextSize: (load?: { signal?: AbortSignal }) => Promise<number | undefined> = async () => undefined,
   ) {
     this.disposers = [
       // Turning MCP off or changing its configuration stops every server; the
@@ -264,7 +265,7 @@ export class AgentRuntime {
     const kind = this.activeKind;
     try {
       const messages = this.loadConversation(clusterId, kind, conversationId);
-      const contextSize = await this.getContextSize();
+      const contextSize = await this.getContextSize({ signal });
       const { messages: fitted } = contextSize ? fitToContext(messages, contextSize) : { messages };
       const summary = await useSessionCompactionService(this.getModel).summarize(toHistoryMessages(fitted), signal);
       signal.throwIfAborted();

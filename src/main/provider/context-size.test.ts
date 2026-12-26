@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AIProviders, DEFAULT_OPENAI_BASE_URL } from "../../common/provider/ai-models";
 import { PreferencesStore } from "../../common/store";
-import { parseLoadedContext, resolveContextSize } from "./context-size";
+import { parseLoadedContext, parseOllamaContext, resolveContextSize } from "./context-size";
 
 import type { Main } from "@freelensapp/extensions";
 
@@ -34,6 +34,30 @@ describe("parseLoadedContext", () => {
       expect(parseLoadedContext(json, "a")).toBeUndefined();
     },
   );
+});
+
+describe("parseOllamaContext", () => {
+  const json = {
+    models: [
+      { name: "qwen3:1.7b", context_length: 32768, details: { format: "gguf" } },
+      { name: "gemma4:latest", context_length: 4096, details: { format: "gguf" } },
+      { name: "qwen3.5:4b", context_length: 4096, details: { format: "safetensors" } },
+    ],
+  };
+
+  it.each([
+    ["qwen3:1.7b", 32768],
+    ["gemma4", 4096],
+    ["qwen3", undefined],
+    // The engine for MLX does not keep to it.
+    ["qwen3.5:4b", undefined],
+  ])("reads the context that limits %s", (model, size) => {
+    expect(parseOllamaContext(json, model)).toBe(size);
+  });
+
+  it.each([undefined, {}, { models: [null, { name: "a" }] }])("tells nothing for the answer %j", (answer) => {
+    expect(parseOllamaContext(answer, "a")).toBeUndefined();
+  });
 });
 
 describe("resolveContextSize", () => {
@@ -83,5 +107,48 @@ describe("resolveContextSize", () => {
     });
 
     expect(await size).toBeUndefined();
+  });
+
+  describe("with Ollama", () => {
+    // Loads the model when it is asked to, and has no route of LM Studio.
+    const ollama = () => {
+      let loaded = false;
+      const calls: string[] = [];
+      const fetch = vi.fn<HostFetch>(async (url, init) => {
+        const { pathname } = new URL(String(url));
+        calls.push(pathname);
+        if (pathname === "/api/generate") {
+          expect(JSON.parse(String(init?.body))).toEqual({ model: "qwen3:1.7b" });
+          loaded = true;
+          return Response.json({ done: true }) as never;
+        }
+        return (
+          pathname === "/api/ps"
+            ? Response.json({
+                models: loaded ? [{ name: "qwen3:1.7b", context_length: 4096, details: { format: "gguf" } }] : [],
+              })
+            : new Response("404 page not found", { status: 404 })
+        ) as never;
+      });
+      const preferences = Object.assign(PreferencesStore.getInstanceOrCreate<PreferencesStore>(), {
+        openAIBaseUrl: "http://localhost:11434/v1",
+        models: [{ provider: AIProviders.OPEN_AI, name: "qwen3:1.7b" }],
+      });
+      return { calls, options: { preferences, getApiKey: async () => undefined, fetch } };
+    };
+
+    it("loads the model for a run, and asks for its size then", async () => {
+      const { calls, options } = ollama();
+
+      expect(await resolveContextSize({ ...options, load: {} })).toBe(4096);
+      expect(calls).toEqual(["/api/v1/models", "/api/ps", "/api/generate", "/api/ps"]);
+    });
+
+    it("loads no model for the ring of the chat", async () => {
+      const { calls, options } = ollama();
+
+      expect(await resolveContextSize(options)).toBeUndefined();
+      expect(calls).not.toContain("/api/generate");
+    });
   });
 });
