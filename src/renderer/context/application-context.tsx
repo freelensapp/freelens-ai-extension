@@ -29,6 +29,7 @@ import type {
   CompactRequest,
   CompactResponse,
   ContextResponse,
+  ContextSizeResponse,
   ModelPricingResponse,
   ToolDescription,
   ToolResultView,
@@ -143,6 +144,29 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
     };
   }, [modelsKey, preferencesStore.openAIBaseUrl, preferencesStore.aiProxyPort]);
 
+  // The context the model was loaded with, when main knows it. Asked for again after
+  // each run, as the first request is what loads a local model.
+  const [contextSize, setContextSize] = useState<number>();
+  const selectedKey = preferencesStore.selection && modelKey(preferencesStore.selection);
+  useEffect(() => {
+    if (preferencesStore.aiProxyPort === null) {
+      return;
+    }
+    let cancelled = false;
+    getFromBridge<ContextSizeResponse>(BridgeRoute.contextSize)
+      .then((response) => !cancelled && setContextSize(response.contextSize))
+      .catch((error) => log.debug("Failed to fetch the context size: ", error));
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    selectedKey,
+    preferencesStore.openAIBaseUrl,
+    preferencesStore.openAIContextSize,
+    preferencesStore.aiProxyPort,
+    session.busy,
+  ]);
+
   const updateMessages = (update: (messages: MessageObject[]) => MessageObject[]) =>
     session.update({ messages: update(session.messages) });
 
@@ -219,10 +243,10 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
     session.update({ tokenUsage });
   };
 
-  // Max input tokens for the selected model, from the pricing data already
-  // fetched for the cost estimate. Falls back to a conservative default for
+  // Max input tokens for the selected model: the context it was loaded with, else the
+  // limit of the pricing data already fetched for the cost estimate. Falls back to a conservative default for
   // models with no known limit.
-  const getMaxInputTokens = (): number => resolveMaxInputTokens(selectedPricing);
+  const getMaxInputTokens = (): number => contextSize ?? resolveMaxInputTokens(selectedPricing);
 
   const compactSession = async (dropOnFailure: boolean, signal: AbortSignal): Promise<void> => {
     const request: CompactRequest = { clusterId, conversationId, dropOnFailure };
@@ -307,7 +331,7 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
         setLastInputTokens,
         setLastPeakInputTokens,
         getMaxInputTokens,
-        isMaxInputTokensKnown: selectedPricing?.maxInputTokens !== undefined,
+        isMaxInputTokensKnown: contextSize !== undefined || selectedPricing?.maxInputTokens !== undefined,
         compactSession,
         takeExplainEvent,
         setPermissionMode,

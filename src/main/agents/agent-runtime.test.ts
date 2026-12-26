@@ -102,8 +102,17 @@ const fakeMcpClients = () => {
 
 let runtimes: AgentRuntime[] = [];
 
-const createRuntime = (mcpClients?: McpClients, model: LanguageModel = scriptedModel(echoScript)) => {
-  const runtime = new AgentRuntime({ name: "ai", version: "1.0.0" }, async () => model, mcpClients);
+const createRuntime = (
+  mcpClients?: McpClients,
+  model: LanguageModel = scriptedModel(echoScript),
+  contextSize?: number,
+) => {
+  const runtime = new AgentRuntime(
+    { name: "ai", version: "1.0.0" },
+    async () => model,
+    mcpClients,
+    async () => contextSize,
+  );
   runtimes.push(runtime);
   return runtime;
 };
@@ -155,6 +164,51 @@ describe("AgentRuntime", () => {
     await expect(collect(runtime.run(request("cluster-a"), new AbortController().signal))).rejects.toThrow(
       "The AI endpoint http://litellm.local:4000 answered with a server error.",
     );
+  });
+
+  describe("with a result that does not fit into the context", () => {
+    const stored = [
+      { role: "user", content: "list the pods" },
+      {
+        role: "assistant",
+        content: [{ type: "tool-call", toolCallId: "1", toolName: "freelens_resources", input: {} }],
+      },
+      {
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "1",
+            toolName: "freelens_resources",
+            output: { type: "text", value: "x".repeat(66_000) },
+          },
+        ],
+      },
+    ];
+    const signal = new AbortController().signal;
+
+    beforeEach(() => store().setConversation("cluster-a::freelens", "t1", stored));
+
+    it("cuts it for the model, tells the user once, and stores it whole", async () => {
+      const model = scriptedModel(echoScript);
+
+      const events = await collect(createRuntime(undefined, model, 16_384).run(request("cluster-a", "go on"), signal));
+
+      expect(JSON.stringify(model.doStreamCalls[0].prompt)).toContain("[Cut here: ");
+      expect(events.filter((event) => (event as { type: string }).type === "notice")).toEqual([
+        { type: "notice", text: expect.stringContaining("the context of the model (16,384 tokens)") },
+      ]);
+      expect(conversation("cluster-a::freelens").slice(0, 3)).toEqual(stored);
+    });
+
+    it("ends the run with the reason when the tools alone fill the context", async () => {
+      const model = scriptedModel(echoScript);
+
+      await expect(
+        collect(createRuntime(undefined, model, 4096).run(request("cluster-a", "go on"), signal)),
+      ).rejects.toThrow("Load the model with a larger context");
+      expect(model.doStreamCalls).toHaveLength(0);
+    });
   });
 
   it("resumes a conversation that waits on an approval, from its stored messages", async () => {
@@ -347,6 +401,21 @@ describe("AgentRuntime", () => {
       expect(conversation("cluster-a::freelens")).toEqual([
         { role: "user", content: "Summary of the earlier (compacted) conversation:\nthree pods" },
       ]);
+    });
+
+    it("summarizes a conversation that is larger than the context", async () => {
+      const model = summaryModel();
+      const large = {
+        type: "tool-result",
+        toolCallId: "1",
+        toolName: "a",
+        output: { type: "text", value: "x".repeat(66_000) },
+      };
+      store().setConversation("cluster-a::freelens", "t1", [...LISTED, { role: "tool", content: [large] }]);
+
+      await createRuntime(undefined, model, 16_384).compact(compactRequest, signal());
+
+      expect(JSON.stringify(model.doGenerateCalls[0].prompt).length).toBeLessThan(40_000);
     });
 
     it("keeps the conversation when it fails, unless the next prompt would not fit", async () => {

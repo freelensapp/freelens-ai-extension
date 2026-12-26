@@ -157,6 +157,10 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
     () => preferencesStore.promptShortcuts,
     (next) => (preferencesStore.promptShortcuts = next),
   );
+  const contextSizeField = useStoreValueOnBlur(
+    () => (preferencesStore.openAIContextSize > 0 ? String(preferencesStore.openAIContextSize) : ""),
+    (next) => (preferencesStore.openAIContextSize = Math.max(0, Number.parseInt(next, 10) || 0)),
+  );
   // On blur, since "0." on the way to "0.5" is not a number to save.
   const sessionCostLimitField = useStoreValueOnBlur(
     () => String(preferencesStore.sessionCostLimit),
@@ -189,6 +193,20 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
           label="Disable thinking mode"
           checked={preferencesStore.disableThinking}
           onChange={(checked: boolean) => (preferencesStore.disableThinking = checked)}
+        />
+        <div className={styles.label}>Context size, in tokens</div>
+        <div className={styles.hint}>
+          The context that a model behind your own base URL was loaded with. Leave it empty for LM Studio, which tells
+          it, and for a gateway to the models of the known providers. Results of tools that do not fit are cut, and a
+          note in the chat tells it.
+        </div>
+        <Input
+          type="number"
+          min={0}
+          step={1024}
+          aria-label="Context size"
+          placeholder="Not set"
+          {...contextSizeField}
         />
       </ProviderSection>
       <ProviderSection extension={extension} provider={AIProviders.ANTHROPIC} />

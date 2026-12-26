@@ -240,12 +240,31 @@ describe("Composer", () => {
     expect(button(/^Context/)).toBeDefined();
   });
 
+  it("says in the Context dialog that the conversation is larger than the context", async () => {
+    vi.mocked(getFromBridge).mockImplementation(async (path) => {
+      if (path === "/agent/context") return contextResponse;
+      return path === "/model/context-size" ? { contextSize: 10 } : {};
+    });
+    saveChat({ lastInputTokens: 500 });
+    await renderComposer();
+
+    await act(async () => {
+      fireEvent.click(button(/^Context/));
+    });
+
+    expect(screen.getByText(/^This is more than the model takes/)).toBeDefined();
+    expect(screen.queryByText(/The limit of this model is not known/)).toBeNull();
+  });
+
   it("switches the model", async () => {
     const [, second] = preferences().models;
     await renderComposer();
 
     fireEvent.click(button(/^Model: /));
-    fireEvent.click(screen.getByRole("option", { name: new RegExp(second.name) }));
+    // The context size is asked for again.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("option", { name: new RegExp(second.name) }));
+    });
 
     expect(preferences().selection).toEqual(second);
     expect(screen.queryByRole("dialog")).toBeNull();

@@ -221,6 +221,9 @@ const useChatService = () => {
           case "usage":
             applicationStatusStore.addTokenUsage(event.tokenUsage);
             break;
+          case "notice":
+            _sendMessage(getNoticeMessage(event.text));
+            break;
           // Persisted-context size: record what the next prompt re-sends so the
           // next send can decide whether to compact before reaching the model's
           // input token limit, and update the capacity indicator live. The peak

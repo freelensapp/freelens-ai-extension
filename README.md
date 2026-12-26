@@ -133,7 +133,11 @@ section:
 
 Load the model with a context of at least 16,384 tokens, and more if your memory allows
 it: the instructions and the tools of the agent take more than 4,000 of them, and a list
-of ten pods about 20,000. LM Studio cuts what does not fit without an error.
+of ten pods about 20,000. The extension asks LM Studio for the size, cuts the results of
+tools that do not fit, and tells you so in the chat.
+
+For another server with a small context, Ollama included, type the size into
+**Context size** of the OpenAI section. Without it 128,000 tokens are assumed.
 
 ### Gateways and other OpenAI-compatible APIs
 

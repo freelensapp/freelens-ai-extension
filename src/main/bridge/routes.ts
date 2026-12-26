@@ -5,6 +5,7 @@ import type {
   AgentRunRequest,
   CompactRequest,
   ContextResponse,
+  ContextSizeResponse,
   ConversationRequest,
   ExplainRequest,
   ModelPricingResponse,
@@ -137,5 +138,10 @@ export const createBridgeRoutes = ({
     method: "GET",
     kind: "json",
     handle: () => fetchModelPricing(),
+  },
+  [BridgeRoute.contextSize]: {
+    method: "GET",
+    kind: "json",
+    handle: async (): Promise<ContextSizeResponse> => ({ contextSize: await runtime.getContextSize() }),
   },
 });
