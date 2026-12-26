@@ -49,7 +49,7 @@ export interface AppContextType {
   // the render that started it.
   getPermissionMode: () => PermissionMode;
   conversationId: string;
-  // A run of the agent, "Explain" or a compaction is in progress, or the chat is
+  // A run of the agent or a compaction is in progress, or the chat is
   // being cleared.
   isLoading: boolean;
   // Does the work as the run of the chat, and stops it; see `ChatSession`.
@@ -81,8 +81,6 @@ export interface AppContextType {
   // Has main replace the conversation of the agent with a summary of it.
   // `dropOnFailure`: see `CompactRequest`.
   compactSession: (dropOnFailure: boolean, signal: AbortSignal) => Promise<void>;
-  // The event to explain that the user picked on another page, once.
-  takeExplainEvent: () => MessageObject | undefined;
   setPermissionMode: (permissionMode: PermissionMode) => void;
   addMessage: (message: MessageObject) => void;
   removeMessage: (messageId: string) => void;
@@ -278,13 +276,6 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
   // `Renderer.Navigation.navigate` cannot.
   const navigateToPreferences = () => extension.navigateToPreferences();
 
-  const takeExplainEvent = () => {
-    const { explainEvent } = preferencesStore;
-    if (explainEvent.type !== MessageType.EXPLAIN) return undefined;
-    preferencesStore.explainEvent = {} as MessageObject;
-    return explainEvent;
-  };
-
   const getPermissionMode = () => preferencesStore.temporaryMode ?? session.permissionMode;
 
   const setPermissionMode = (permissionMode: PermissionMode) => {
@@ -333,7 +324,6 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
         getMaxInputTokens,
         isMaxInputTokensKnown: contextSize !== undefined || selectedPricing?.maxInputTokens !== undefined,
         compactSession,
-        takeExplainEvent,
         setPermissionMode,
         addMessage,
         removeMessage,

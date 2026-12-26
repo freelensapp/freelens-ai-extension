@@ -8,7 +8,7 @@ import type { TokenUsage } from "../../../common/service/token-usage";
 
 /**
  * The chat of a cluster, as its frame has it, with the run in progress: an
- * answer of the agent, "Explain" or a compaction.
+ * answer of the agent or a compaction.
  *
  * It outlives the chat page, since a run goes on, and adds to the chat, while the
  * user is on another page of the cluster. The store has a copy, for the next

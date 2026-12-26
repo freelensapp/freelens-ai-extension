@@ -21,8 +21,6 @@ export const BRIDGE_TOKEN_HEADER = "x-freelens-ai-token";
 export const BridgeRoute = {
   // POST AgentRunRequest -> SSE of AgentRunEvent
   run: "/agent/run",
-  // POST ExplainRequest -> SSE of ExplainEvent
-  explain: "/agent/explain",
   // POST CompactRequest -> CompactResponse
   compact: "/agent/compact",
   // POST ConversationRequest -> {}
@@ -65,10 +63,6 @@ export interface AgentRunRequest extends ConversationRequest {
   input: AgentRunInput;
   // What the user means by "the selected namespaces".
   namespaces?: NamespaceView;
-}
-
-export interface ExplainRequest extends ConversationRequest {
-  text: string;
 }
 
 export interface CompactRequest extends ConversationRequest {
@@ -204,15 +198,6 @@ export type AgentRunEvent =
   | { type: "notice"; text: string }
   // A pending approval; the run ends after it.
   | { type: "interrupt"; value: ApprovalRequest }
-  | { type: "error"; error: BridgeError }
-  | { type: "done" }
-  | BridgeCancelledEvent;
-
-export type ExplainEvent =
-  | { type: "text"; text: string }
-  | { type: "usage"; tokenUsage: TokenUsage }
-  // How much larger the conversation of the agent is with the explanation.
-  | { type: "context"; addedTokens: number }
   | { type: "error"; error: BridgeError }
   | { type: "done" }
   | BridgeCancelledEvent;

@@ -5,7 +5,7 @@ import { BRIDGE_TOKEN_HEADER, BridgeRoute } from "../../common/bridge/protocol";
 import { readSseEvents } from "../../common/bridge/sse";
 import { AgentStateStore, PreferencesStore } from "../../common/store";
 import { AgentRuntime } from "../agents/agent-runtime";
-import { createBridgeRoutes, parseAgentRunRequest, parseConversationRequest, parseExplainRequest } from "./routes";
+import { createBridgeRoutes, parseAgentRunRequest, parseConversationRequest } from "./routes";
 import { type BridgeServer, startBridgeServer } from "./server";
 
 import type { AgentRunRequest, ApprovalRequest, CompactRequest } from "../../common/bridge/protocol";
@@ -69,15 +69,12 @@ describe("parseAgentRunRequest", () => {
   });
 });
 
-describe("parseConversationRequest and parseExplainRequest", () => {
-  it("read the cluster and the conversation or the text", () => {
+describe("parseConversationRequest", () => {
+  it("reads the cluster and the conversation", () => {
     expect(parseConversationRequest({ clusterId: "c1", conversationId: "t1", extra: 1 })).toEqual({
       clusterId: "c1",
       conversationId: "t1",
     });
-    const explain = { clusterId: "c1", conversationId: "t1", text: "event" };
-    expect(parseExplainRequest(explain)).toEqual(explain);
-    expect(() => parseExplainRequest({ clusterId: "c1", conversationId: "t1" })).toThrow('The request has no "text".');
   });
 });
 
@@ -94,9 +91,6 @@ describe("createBridgeRoutes over HTTP", () => {
   const fakeRuntime = () => ({
     run: vi.fn(async function* ({ clusterId, conversationId }: AgentRunRequest, _signal: AbortSignal) {
       yield { type: "text" as const, text: `${clusterId}/${conversationId}` };
-    }),
-    explain: vi.fn(async function* () {
-      yield { type: "text" as const, text: "explained" };
     }),
     compact: vi.fn(async (_request: CompactRequest, _signal: AbortSignal) => ({ contextTokens: 2 })),
     clear: vi.fn(async () => ({})),

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } fr
 import { ChatSessionStore, PreferencesStore } from "../../../common/store";
 import { ApplicationContextProvider, useApplicationStatusStore } from "../../context/application-context";
 import { streamFromBridge } from "../bridge/bridge-client";
-import { getExplainMessage, getTextMessage } from "../objects/message-object-provider";
+import { getTextMessage } from "../objects/message-object-provider";
 import useChatService, { CANCELLED_NOTICE } from "./chat-service";
 
 import type { Renderer } from "@freelensapp/extensions";
@@ -47,9 +47,6 @@ const Chat = () => {
       <span>{isLoading ? "loading" : "idle"}</span>
       <button type="button" onClick={() => chatService.sendMessageToAgent(getTextMessage("Hello", true))}>
         Send
-      </button>
-      <button type="button" onClick={() => chatService.sendMessageToAgent(getExplainMessage("BackOff"))}>
-        Explain
       </button>
       <button type="button" onClick={() => chatService.resumeInterrupt("yes")}>
         Approve
@@ -94,17 +91,6 @@ describe("useChatService", () => {
     expect(await screen.findByTestId("notice")).toHaveProperty("textContent", CANCELLED_NOTICE);
     await screen.findByText("idle");
     expect(texts("message")).toEqual(["Hello", "Half an"]);
-    expect(texts("error")).toEqual([]);
-    expect(consoleError).not.toHaveBeenCalled();
-  });
-
-  it("ends an Explain cancelled by the bridge with a note, and logs no error", async () => {
-    answerWith([{ type: "cancelled" }]);
-    renderChat();
-
-    fireEvent.click(screen.getByRole("button", { name: "Explain" }));
-
-    expect(await screen.findByTestId("notice")).toHaveProperty("textContent", CANCELLED_NOTICE);
     expect(texts("error")).toEqual([]);
     expect(consoleError).not.toHaveBeenCalled();
   });

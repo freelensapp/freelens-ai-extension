@@ -1,7 +1,6 @@
 // Whether the agent is configured enough to start a chat. Kept free of any host
 // (`@freelensapp/extensions`) or MobX dependency so it can be unit-tested in
-// isolation. The chat and AI Explain both ask here, so that they agree on what
-// "configured" means (issue #97).
+// isolation.
 
 import { type AIProviders, type CustomModel } from "./ai-models";
 

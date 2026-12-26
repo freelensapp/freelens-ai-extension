@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import useChatService from "../../business/service/chat-service";
 import { useApplicationStatusStore } from "../../context/application-context";
 
 // How far from the end, in pixels, the transcript still counts as read to it.
 const END_DISTANCE = 80;
 
 export const useChatHook = () => {
-  const { sendMessageToAgent } = useChatService();
-  const { chatMessages, isLoading, pendingApproval, takeExplainEvent } = useApplicationStatusStore();
+  const { chatMessages } = useApplicationStatusStore();
   const transcriptRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const lastScrollTop = useRef(0);
@@ -58,15 +56,6 @@ export const useChatHook = () => {
     scrollToEnd();
     setAtEnd(true);
   };
-
-  // "Explain" of an event opens this page; one picked during a run, or while an
-  // approval waits, waits for its end. It is taken from the store, once: StrictMode runs the effect twice.
-  useEffect(() => {
-    const message = isLoading || pendingApproval ? undefined : takeExplainEvent();
-    if (message) {
-      sendMessageToAgent(message);
-    }
-  }, [isLoading, pendingApproval]);
 
   return { transcriptRef, contentRef, atEnd, onScroll, jumpToEnd };
 };

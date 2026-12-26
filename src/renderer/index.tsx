@@ -4,11 +4,13 @@
  */
 
 import { Renderer } from "@freelensapp/extensions";
+import { computed } from "mobx";
 import { ChatSessionStore, PreferencesStore } from "../common/store";
 import { BridgeIpc } from "./business/bridge/bridge-ipc";
 import { ModelDiscoveryIpc } from "./business/provider/model-discovery-ipc";
+import { AskDialog } from "./components/ask-dialog";
 import { FreeLensAiIcon } from "./components/freelens-ai-icon";
-import { MenuEntry } from "./components/menu-entry";
+import { askMenuItems } from "./components/menu-entry";
 import { MAIN_PAGE_ID } from "./navigation/pages";
 import { MainPage } from "./pages/main";
 import { PreferencesPage } from "./pages/preferences";
@@ -57,9 +59,14 @@ export default class FreeLensAIRenderer extends Renderer.LensExtension {
     },
   ];
 
-  kubeObjectMenuItems = [
-    Renderer.K8sApi.menuItemFor(Renderer.K8sApi.KubeEvent, {
-      MenuItem: (props) => <MenuEntry {...props} extension={this} />,
-    }),
+  // The dialog of the "Ask AI" menu items, over whatever page the menu is on.
+  clusterFrameComponents = [
+    {
+      id: "freelens-ai-ask-dialog",
+      Component: () => <AskDialog navigate={() => void this.navigate(MAIN_PAGE_ID)} />,
+      shouldRender: computed(() => true),
+    },
   ];
+
+  kubeObjectMenuItems = askMenuItems;
 }

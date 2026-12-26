@@ -3,17 +3,18 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AIProviders } from "../../../common/provider/ai-models";
 import { ChatSessionStore, PreferencesStore } from "../../../common/store";
 import { getFromBridge, streamFromBridge } from "../../business/bridge/bridge-client";
-import { getExplainMessage, getInterruptMessage, getTextMessage } from "../../business/objects/message-object-provider";
+import { getInterruptMessage, getTextMessage } from "../../business/objects/message-object-provider";
 import { getChatSession } from "../../business/service/chat-session";
 import { ApplicationContextProvider } from "../../context/application-context";
+import { pendingPrompt } from "../ask-dialog/ask-state";
 import { Chat } from "./chat";
 
 import type { Renderer } from "@freelensapp/extensions";
 
 import type { ApprovalRequest } from "../../../common/bridge/protocol";
-import type { MessageObject } from "../../../common/objects/message-object";
 
 vi.mock("../../business/bridge/bridge-client", () => ({
   streamFromBridge: vi.fn(),
@@ -33,11 +34,15 @@ beforeEach(() => {
   vi.mocked(streamFromBridge).mockImplementation(async function* () {
     yield { type: "text", text: "The image is missing." } as never;
   });
-  PreferencesStore.getInstanceOrCreate<PreferencesStore>().explainEvent = getExplainMessage("BackOff");
+  const preferences = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
+  preferences.models = [{ provider: AIProviders.OPEN_AI, name: "gpt-5.5" }];
+  preferences.savedKeys = [AIProviders.OPEN_AI];
 });
 
 afterEach(() => {
   cleanup();
+  pendingPrompt.take();
+  window.sessionStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.clearAllMocks();
@@ -58,64 +63,58 @@ const renderChat = async () => {
 };
 
 describe("Chat", () => {
-  it("explains the event picked on another page once", async () => {
+  const field = () => screen.getByPlaceholderText<HTMLTextAreaElement>("Write a message about this cluster...");
+
+  it("sends the prompt of the dialog once, on the page it opens and on an open one", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    pendingPrompt.set("Why is it crashing?");
     await renderChat();
 
     expect(streamFromBridge).toHaveBeenCalledTimes(1);
-    expect(screen.getAllByText("BackOff")).toHaveLength(1);
+    expect(screen.getAllByText("Why is it crashing?")).toHaveLength(1);
     expect(screen.getByText("The image is missing.")).toBeDefined();
+
+    await act(async () => pendingPrompt.set("Is it fine now?"));
+
+    expect(streamFromBridge).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByText("Is it fine now?")).toHaveLength(1);
+    expect(field().value).toBe("");
     expect(consoleError).not.toHaveBeenCalled();
   });
 
-  it("explains an event picked during a run once the run ends", async () => {
-    let end = () => {};
-    void getChatSession("default").perform(
-      () =>
-        new Promise((resolve) => {
-          end = resolve;
-        }),
-    );
+  it("leaves the prompt of the dialog in the field during a run, after what is there", async () => {
+    void getChatSession("default").perform(() => new Promise(() => {}));
     await renderChat();
-    expect(screen.getByRole("status", { name: "Thinking" })).toBeDefined();
+    fireEvent.change(field(), { target: { value: "My draft" } });
+
+    await act(async () => pendingPrompt.set("Why is it crashing?"));
+
+    expect(field().value).toBe("My draft\n\nWhy is it crashing?");
     expect(streamFromBridge).not.toHaveBeenCalled();
-
-    await act(async () => end());
-
-    expect(streamFromBridge).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("BackOff")).toBeDefined();
   });
 
-  it("explains an event picked while an approval waits once it is answered", async () => {
-    const session = getChatSession("default");
+  it("does not deny a waiting approval with the prompt of the dialog", async () => {
     const approval = getInterruptMessage({ actionTitle: "DELETE POD", approvalId: "a1" } as ApprovalRequest);
-    session.update({ messages: [approval] });
+    getChatSession("default").update({ messages: [approval] });
+    pendingPrompt.set("Why is it crashing?");
     await renderChat();
-    expect(streamFromBridge).not.toHaveBeenCalled();
 
-    await act(async () => session.update({ messages: [{ ...approval, approved: false }] }));
-
-    expect(streamFromBridge).toHaveBeenCalledTimes(1);
+    expect(field().value).toBe("Why is it crashing?");
+    expect(getChatSession("default").messages[0].approved).toBeNull();
   });
 
-  it("counts the tokens and the context of an explanation", async () => {
-    vi.mocked(streamFromBridge).mockImplementation(async function* () {
-      yield { type: "text", text: "The image is missing." } as never;
-      yield { type: "usage", tokenUsage: { input: 300, cached: 0, output: 20 } } as never;
-      yield { type: "context", addedTokens: 8 } as never;
-    });
-    const session = getChatSession("default");
-    session.update({ lastInputTokens: 5000 });
+  it("keeps the prompt of the dialog in the field until the agent is configured", async () => {
+    PreferencesStore.getInstanceOrCreate<PreferencesStore>().savedKeys = [];
+    pendingPrompt.set("Why is it crashing?");
     await renderChat();
 
-    expect(session.tokenUsage).toEqual({ input: 300, cached: 0, output: 20 });
-    expect(session.lastInputTokens).toBe(5008);
+    expect(field().value).toBe("Why is it crashing?");
+    expect(streamFromBridge).not.toHaveBeenCalled();
   });
 
   it("goes to the end of the transcript when a prompt is sent", async () => {
     vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(5000);
     vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(500);
-    PreferencesStore.getInstanceOrCreate<PreferencesStore>().explainEvent = {} as MessageObject;
     const session = getChatSession("default");
     session.update({ messages: [getTextMessage("Hello", true), getTextMessage("Hi", false)] });
     await renderChat();

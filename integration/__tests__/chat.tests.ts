@@ -7,15 +7,15 @@
 // (`integration/fixtures`). The chat page of the cluster opens with its
 // composer and lists the agent's tools, "Configure agent" opens the
 // preferences while no API key is set, and the row of the event carries the
-// extension's "Explain" item. The session disconnects the kind cluster, sets
+// extension's "Ask AI" item. The session disconnects the kind cluster, sets
 // up the objects, connects the cluster again, and leaves it disconnected; it
 // does not depend on another test file having run.
 //
 // With a model endpoint (LLM_API_URL, LLM_API_KEY and LLM_API_MODEL, from the
 // environment or a local `.env`), the session sets it in the preferences, one
-// prompt gets an answer that needs a tool call, and "Explain" of the event
-// gets an explanation. Without one, the prompts are skipped and no API key is
-// saved.
+// prompt gets an answer that needs a tool call, and the dialog of "Ask AI" of the
+// event sends its prompt and gets an answer. Without one, the prompts are skipped
+// and no API key is saved.
 //
 // With a key and a model of Anthropic (ANTHROPIC_API_KEY, ANTHROPIC_API_MODEL, and
 // ANTHROPIC_API_URL for another endpoint with its API) or of Google Gemini
@@ -183,15 +183,15 @@ describe.skipIf(!(await appReady({ cluster: true })))("chat and menu items", () 
     });
   });
 
-  it('shows "Explain" in the menu of the row of a Warning event', async () => {
+  it('shows "Ask AI" in the menu of the row of a Warning event', async () => {
     const row = await openEventsPage(frame);
     const menu = await openRowMenu(frame, row);
 
-    await waitForMenuItem(frame, menu, "Explain");
+    await waitForMenuItem(frame, menu, "Ask AI");
   });
 
   it.skipIf(!modelEndpoint)(
-    'explains the event with "Explain"',
+    'explains the event with "Ask AI"',
     async () => {
       await openChat(frame);
       await clearChat(frame);
@@ -199,7 +199,11 @@ describe.skipIf(!(await appReady({ cluster: true })))("chat and menu items", () 
       const row = await openEventsPage(frame);
       const menu = await openRowMenu(frame, row);
 
-      await clickMenuItem(menu, "Explain");
+      await clickMenuItem(menu, "Ask AI");
+
+      const dialog = frame.getByRole("dialog", { name: "Ask AI" });
+
+      await dialog.getByRole("button", { name: "Ask AI", exact: true }).click();
       await sentMessage(frame, testEventMessage).waitFor();
 
       const answer = await waitForAnswer(frame);
