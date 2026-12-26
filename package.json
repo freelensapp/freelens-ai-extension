@@ -1,6 +1,6 @@
 {
   "name": "@freelensapp/ai-extension",
-  "version": "2.1.0",
+  "version": "2.1.1-0",
   "description": "AI chat for your Kubernetes clusters in Freelens. Needs only an LLM API or a local model.",
   "repository": {
     "type": "git",
