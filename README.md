@@ -26,7 +26,7 @@ Connect it to:
 It is made for interactive work: you ask, follow what the agent does, and decide
 about the changes.
 
-[Video Demo](https://github.com/user-attachments/assets/c0922ddd-08fe-4aa2-a09a-7547e32e07b9)
+[Video Demo](https://github.com/user-attachments/assets/57482efb-c779-425a-8b0d-b2a0d52d3400)
 
 ## Index
 
