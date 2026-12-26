@@ -33,6 +33,8 @@ export const BridgeRoute = {
   context: "/agent/context",
   // GET -> ModelPricingMap
   modelPricing: "/model/pricing",
+  // GET -> ContextSizeResponse
+  contextSize: "/model/context-size",
 } as const;
 
 export type BridgeRoutePath = (typeof BridgeRoute)[keyof typeof BridgeRoute];
@@ -120,6 +122,11 @@ export interface ContextResponse {
 
 export type ModelPricingResponse = ModelPricingMap;
 
+// The context of the selected model, when the user set it or its server tells it.
+export interface ContextSizeResponse {
+  contextSize?: number;
+}
+
 // What an approval interrupt carries; the renderer renders it and answers with
 // a `resume` run.
 export interface ApprovalRequest {
@@ -194,6 +201,8 @@ export type AgentRunEvent =
   // How a call ended, in the run that made it or in the one that answered its
   // approval.
   | { type: "tool-result"; result: ToolResultView }
+  // A note about the run for the user, which is no part of the answer.
+  | { type: "notice"; text: string }
   // A pending approval; the run ends after it.
   | { type: "interrupt"; value: ApprovalRequest }
   | { type: "error"; error: BridgeError }

@@ -101,6 +101,7 @@ describe("createBridgeRoutes over HTTP", () => {
     clear: vi.fn(async () => ({})),
     tools: vi.fn(async () => [{ name: "freelens_resources", description: "Get all namespaces" }]),
     context: vi.fn(async () => ({ instructions: 7 })),
+    getContextSize: vi.fn(async () => 16_384),
   });
 
   const start = async (runtime: ReturnType<typeof fakeRuntime>) => {
@@ -245,6 +246,7 @@ describe("createBridgeRoutes over HTTP", () => {
     });
     expect(runtime.context).toHaveBeenCalledWith({ clusterId: "c1", conversationId: "t1" });
     expect((await get(`${BridgeRoute.context}?clusterId=c1`)).status).toBe(500);
+    expect(await (await get(BridgeRoute.contextSize)).json()).toEqual({ contextSize: 16_384 });
     expect(await (await get(BridgeRoute.modelPricing)).json()).toEqual({
       "gpt-5.5": { inputCostPerToken: 1, outputCostPerToken: 2 },
     });

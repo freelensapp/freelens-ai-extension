@@ -8,6 +8,7 @@
 
 import { disposeKubeClient, type ExtensionInfo, getKubeClient, ProcessRegistry } from "@freelensapp/agent-tools";
 import { Main } from "@freelensapp/extensions";
+import { wrapLanguageModel } from "ai";
 import { compareStructural, reaction } from "mobx";
 import { checkpointNamespace } from "../../common/agent/checkpoint-namespace";
 import { BridgeErrorCode } from "../../common/bridge/protocol";
@@ -21,6 +22,7 @@ import useLog from "../utils/logger";
 import { pendingApprovalEvent, runAgent } from "./agent-service";
 import { type AgentKind, buildFreelensAgent, buildMcpAgent, type ChatAgent } from "./agents";
 import { useAiAnalysisService } from "./ai-analysis-service";
+import { contextFitMiddleware, fitToContext } from "./context-fit";
 import { conversationUsage, toolDefinitionTokens } from "./context-usage";
 import {
   approximateConversationTokens,
@@ -48,6 +50,9 @@ import type {
 } from "../../common/bridge/protocol";
 import type { StoredAgentMessage } from "../../common/store/agent-state-store";
 
+const cutNotice = (contextSize: number) =>
+  `The results of the tools do not fit into the context of the model (${contextSize.toLocaleString("en-US")} tokens), so it got only a part of them. Ask for less, or load the model with a larger context.`;
+
 export class AgentRuntime {
   private readonly log = useLog("AgentRuntime").log;
   private readonly preferencesStore = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
@@ -65,6 +70,9 @@ export class AgentRuntime {
     // mock model.
     private readonly getModel: () => Promise<LanguageModel>,
     private readonly mcpClients: McpClients = new McpClients(),
+    // The context of the selected model, when it is known, read for every run. With
+    // `load` a server may load the model to tell it.
+    readonly getContextSize: (load?: { signal?: AbortSignal }) => Promise<number | undefined> = async () => undefined,
   ) {
     this.disposers = [
       // Turning MCP off or changing its configuration stops every server; the
@@ -116,14 +124,26 @@ export class AgentRuntime {
     );
   }
 
-  private async buildAgent(clusterId: string, kind: AgentKind, namespaces?: NamespaceView): Promise<ChatAgent> {
+  private async getFittedModel(onCut: (contextSize: number) => void): Promise<LanguageModel> {
+    return wrapLanguageModel({
+      model: (await this.getModel()) as Parameters<typeof wrapLanguageModel>[0]["model"],
+      middleware: contextFitMiddleware({ getContextSize: this.getContextSize, onCut }),
+    });
+  }
+
+  private async buildAgent(
+    clusterId: string,
+    kind: AgentKind,
+    onCut: (contextSize: number) => void,
+    namespaces?: NamespaceView,
+  ): Promise<ChatAgent> {
     if (kind === "mcp") {
       // The tools call the servers that are running now; the servers keep
       // running for the next run of the cluster.
       const tools = await this.mcpClients.getTools(clusterId, this.preferencesStore.mcpConfiguration);
-      return buildMcpAgent(await this.getModel(), tools);
+      return buildMcpAgent(await this.getFittedModel(onCut), tools);
     }
-    const model = await this.getModel();
+    const model = await this.getFittedModel(onCut);
     // The library caches a client per cluster id; a run starts with one of the
     // cluster as Freelens has it now.
     disposeKubeClient(clusterId);
@@ -185,7 +205,9 @@ export class AgentRuntime {
       } else {
         messages = trimHistory([...closeUnfinishedCalls(stored), { role: "user", content: input.text }]);
       }
-      const agent = await this.buildAgent(clusterId, kind, namespaces);
+      let cutTo: number | undefined;
+      const onCut = (contextSize: number) => (cutTo = contextSize);
+      const agent = await this.buildAgent(clusterId, kind, onCut, namespaces);
       if (input.kind === "resume") {
         // The calls of a step are asked about one by one, and run once the last
         // one is answered.
@@ -198,7 +220,14 @@ export class AgentRuntime {
           return;
         }
       }
-      yield* runAgent({ agent, messages, signal, save });
+      let told = false;
+      for await (const event of runAgent({ agent, messages, signal, save })) {
+        if (cutTo !== undefined && !told) {
+          told = true;
+          yield { type: "notice" as const, text: cutNotice(cutTo) };
+        }
+        yield event;
+      }
     } catch (error) {
       if (signal.aborted) {
         this.log.info("The run was stopped", { clusterId, conversationId });
@@ -236,7 +265,9 @@ export class AgentRuntime {
     const kind = this.activeKind;
     try {
       const messages = this.loadConversation(clusterId, kind, conversationId);
-      const summary = await useSessionCompactionService(this.getModel).summarize(toHistoryMessages(messages), signal);
+      const contextSize = await this.getContextSize({ signal });
+      const { messages: fitted } = contextSize ? fitToContext(messages, contextSize) : { messages };
+      const summary = await useSessionCompactionService(this.getModel).summarize(toHistoryMessages(fitted), signal);
       signal.throwIfAborted();
       const compacted = summary.length > 0 ? [summaryMessage(summary)] : [];
       this.saveConversation(clusterId, kind, conversationId, compacted);

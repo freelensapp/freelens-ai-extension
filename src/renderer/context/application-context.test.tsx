@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BridgeRoute } from "../../common/bridge/protocol";
 import { AIProviders } from "../../common/provider/ai-models";
 import { modelKey } from "../../common/provider/model-list";
 import { ChatSessionStore, PreferencesStore } from "../../common/store";
@@ -117,5 +118,25 @@ describe("ApplicationContextProvider", () => {
     preferences.sessionCostLimit = 0;
     await use(100);
     expect(notices()).toHaveLength(2);
+  });
+
+  it("takes the context that the model was loaded with before the limit of the price list", async () => {
+    const model = { provider: AIProviders.OPEN_AI, name: "qwen" };
+    const preferences = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
+    preferences.models = [model];
+    preferences.aiProxyPort = 4321;
+    let contextSize: number | undefined;
+    const pricing = { inputCostPerToken: 1, outputCostPerToken: 1, maxInputTokens: 262_144 };
+    vi.mocked(getFromBridge).mockImplementation(async (route) =>
+      route === BridgeRoute.contextSize ? { contextSize } : { [modelKey(model)]: pricing },
+    );
+    await renderProvider();
+    expect(context.getMaxInputTokens()).toBe(262_144);
+
+    // The first run loads the model.
+    contextSize = 16_384;
+    await act(() => context.performRun(async () => {}));
+    expect(context.getMaxInputTokens()).toBe(16_384);
+    expect(context.isMaxInputTokensKnown).toBe(true);
   });
 });

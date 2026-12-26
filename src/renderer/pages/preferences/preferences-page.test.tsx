@@ -62,6 +62,20 @@ describe("PreferencesPage", () => {
     expect(store().sessionCostLimit).toBe(0);
   });
 
+  it("saves the context size, and none for what is no size", () => {
+    render(<PreferencesPage extension={extension} />);
+    const size = screen.getByPlaceholderText("Not set");
+
+    fireEvent.change(size, { target: { value: "16384" } });
+    fireEvent.blur(size);
+    expect(store().openAIContextSize).toBe(16384);
+    expect(store().toJSON().openAIContextSize).toBe(16384);
+
+    fireEvent.change(size, { target: { value: "" } });
+    fireEvent.blur(size);
+    expect(store().openAIContextSize).toBe(0);
+  });
+
   it("says that the MCP configuration is saved in clear text", () => {
     render(<PreferencesPage extension={extension} />);
 

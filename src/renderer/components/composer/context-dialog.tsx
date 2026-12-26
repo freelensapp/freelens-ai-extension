@@ -115,9 +115,11 @@ export const ContextDialog = observer(({ onClose }: { onClose: () => void }) => 
           <div className={styles.hint}>
             {usage.estimated
               ? "All of it goes to the model with the next message. The ring counts the instructions and the tools from the next answer on."
-              : "All of it goes to the model with every message. The parts are estimates."}
+              : usage.total > maxTokens
+                ? "This is more than the model takes, so it does not get all of it. The next message compacts the conversation."
+                : "All of it goes to the model with every message. The parts are estimates."}
             {!chat.isMaxInputTokensKnown &&
-              ` The limit of this model is not known, so ${formatTokens(maxTokens)} tokens are assumed; a local model may have less.`}
+              ` The limit of this model is not known, so ${formatTokens(maxTokens)} tokens are assumed; a local model may have less. The preferences have a field for it.`}
           </div>
           {response.largestResults.length > 0 && (
             <div className={styles.group}>

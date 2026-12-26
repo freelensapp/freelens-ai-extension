@@ -25,6 +25,7 @@ export interface PreferencesModel {
   activeProvider: AIProviders | null;
   openAIReasoningEffort: string;
   disableThinking: boolean;
+  openAIContextSize: number;
   aiProxyPort: number | null;
   /** Always null. Kept in the model for the reason of `openAIKey`: an earlier version saved the token here. */
   aiProxyToken: null;
@@ -66,6 +67,9 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
   // Of the models of every provider. The name is the one that saved files have.
   openAIReasoningEffort: string = "";
   disableThinking: boolean = false;
+  // The context, in tokens, of the models behind the user's own base URL of the OpenAI
+  // provider; 0 when the user left it to the extension.
+  openAIContextSize: number = 0;
   // Port of the local bridge to the agents in main (src/main/bridge/), null
   // while it is not running. Written by main on activation. The token is not
   // here, since the host writes the store to disk: a cluster frame asks main for
@@ -127,6 +131,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
         activeProvider: DEFAULT_ACTIVE_PROVIDER,
         openAIReasoningEffort: "",
         disableThinking: false,
+        openAIContextSize: 0,
         aiProxyPort: null,
         aiProxyToken: null,
         savedKeys: [],
@@ -170,6 +175,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
       activeProvider: observable,
       openAIReasoningEffort: observable,
       disableThinking: observable,
+      openAIContextSize: observable,
       aiProxyPort: observable,
       savedKeys: observable,
       environmentKeys: observable,
@@ -221,6 +227,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
     this.activeProvider = activeProvider && PROVIDERS[activeProvider] ? activeProvider : null;
     this.openAIReasoningEffort = preferencesModel.openAIReasoningEffort ?? "";
     this.disableThinking = preferencesModel.disableThinking ?? false;
+    this.openAIContextSize = preferencesModel.openAIContextSize ?? 0;
     this.aiProxyPort = preferencesModel.aiProxyPort ?? null;
     this.savedKeys = preferencesModel.savedKeys ?? [];
     this.environmentKeys = preferencesModel.environmentKeys ?? {};
@@ -261,6 +268,7 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
       activeProvider: this.activeProvider,
       openAIReasoningEffort: this.openAIReasoningEffort,
       disableThinking: this.disableThinking,
+      openAIContextSize: this.openAIContextSize,
       aiProxyPort: this.aiProxyPort,
       aiProxyToken: null,
       savedKeys: toJS(this.savedKeys),

@@ -1155,6 +1155,13 @@ endpoint. The rest is in `src/main/provider/`:
   others and what is missing from the public LiteLLM price list, without a key, where
   the names of Google have the prefix `gemini/`; served to the renderer
   by the `/model/pricing` route of the bridge.
+- `context-size.ts` — the context that the model behind the user's own base URL was
+  loaded with: `openAIContextSize` of the preferences, else what LM Studio tells at
+  `/api/v1/models` next to `/v1`, or Ollama at `/api/ps`, both for a loaded model only.
+  `max_context_length` of LM Studio is what the model could have, never the limit. Of
+  Ollama only the size of a `gguf` model counts: its engine for MLX (`safetensors`) takes
+  a longer prompt whole, whatever size is told. The API of OpenAI and the other providers
+  get none, as the price list knows their limits.
 - `model-discovery.ts` — the names of the models that a provider lists for the key,
   for the picker of the preferences (`model-picker.tsx`), which asks each time it is
   opened. The preferences are in the root frame, which gets no token of the bridge,
@@ -1332,15 +1339,16 @@ The caller's `Origin` is reflected, not `*`: the frames are served from
 a wrong method `405`, and a failure before a stream starts `500` with
 `{ "error": message }`.
 
-| Route                 | Request                                             | Answer                                          |
-| --------------------- | --------------------------------------------------- | ----------------------------------------------- |
-| `POST /agent/run`     | `{ clusterId, conversationId, input, namespaces? }` | SSE of run events                               |
-| `POST /agent/explain` | `{ clusterId, text }`                               | SSE of `text` events                            |
-| `POST /agent/compact` | `{ clusterId, conversationId, dropOnFailure }`      | `{ contextTokens }`                             |
-| `POST /agent/clear`   | `{ clusterId, conversationId }`                     | `{}`                                            |
-| `GET /agent/tools`    | `?clusterId=`                                       | `{ tools: [{ name, description }] }`            |
-| `GET /agent/context`  | `?clusterId=&conversationId=`                       | the parts of the context, in approximate tokens |
-| `GET /model/pricing`  |                                                     | the pricing of the models of the preferences    |
+| Route                     | Request                                             | Answer                                          |
+| ------------------------- | --------------------------------------------------- | ----------------------------------------------- |
+| `POST /agent/run`         | `{ clusterId, conversationId, input, namespaces? }` | SSE of run events                               |
+| `POST /agent/explain`     | `{ clusterId, text }`                               | SSE of `text` events                            |
+| `POST /agent/compact`     | `{ clusterId, conversationId, dropOnFailure }`      | `{ contextTokens }`                             |
+| `POST /agent/clear`       | `{ clusterId, conversationId }`                     | `{}`                                            |
+| `GET /agent/tools`        | `?clusterId=`                                       | `{ tools: [{ name, description }] }`            |
+| `GET /agent/context`      | `?clusterId=&conversationId=`                       | the parts of the context, in approximate tokens |
+| `GET /model/pricing`      |                                                     | the pricing of the models of the preferences    |
+| `GET /model/context-size` |                                                     | `{ contextSize? }`, when it is known            |
 
 The `input` of a run is `{ kind: "message", text }`, a prompt, or
 `{ kind: "resume", answer, approvalId }`, the answer to the approval that the `approvalId` of its `interrupt` names. A stream is `text/event-stream`, one
@@ -1355,6 +1363,7 @@ The `input` of a run is `{ kind: "message", text }`, a prompt, or
   (LiteLLM's are read from the raw usage); the protocol allows a negative
   delta, which main no longer sends, since the SDK retries a request before
   anything was counted;
+- `notice` — a note about the run for the user, no part of the answer;
 - `context` — the size of the persisted conversation the next prompt re-sends,
   and the largest single call of the run;
 - `tool-call` — a call of a tool the agent has, when the model makes it, with
@@ -1488,6 +1497,32 @@ the store is loaded, without an error. Only main loads `AgentStateStore`.
 cluster's; a compaction replaces the conversation with its summary, a user
 message. When it fails, the conversation stays, unless `dropOnFailure` is set, as
 before a prompt that would not fit into the context of the model.
+
+### A small context
+
+A local model is often loaded with a small part of the context it could have, and its
+server may cut what does not fit without an error. LM Studio and Ollama do so, Ollama
+down to half of the context: the model never sees the result of its call, and makes the
+same call until the steps run out. When
+`context-size.ts` knows the size, `contextFitMiddleware` (`context-fit.ts`) therefore
+fits every request of a run into 80% of it. It wraps the model, since only there the
+instructions, the definitions of the tools and the messages are together.
+
+- Only results of tools are cut, the largest first, each with a note that tells the model
+  not to repeat the call. YAML has fewer characters per token than the four of
+  `approximateTokenCount`, so they are counted with 2.7.
+- The stored conversation keeps the results whole, for a model with a larger context. The
+  ring can therefore show more than 100%, and the next prompt compacts the conversation,
+  whose summary is made of the cut results too.
+- When the rest alone does not fit, as the tools do not into 4,096 tokens, the run ends
+  with an error that says so, before a request.
+- The first request may be the one that loads the model. A run has Ollama load it before
+  that, with a request without a prompt (`load` of `resolveContextSize`); the ring only
+  asks, as it must not load a model that nobody uses. LM Studio has no such request here,
+  so its size is asked for again before the second request, and the first one is not
+  checked. The renderer asks after each run.
+- A size from the price list only feeds the ring and the compaction: the providers refuse
+  a request that is too large with an error of their own.
 
 ### Lifecycle
 

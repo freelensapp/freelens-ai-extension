@@ -7,6 +7,7 @@ import { BridgeIpc } from "./bridge/ipc";
 import { createBridgeRoutes } from "./bridge/routes";
 import { type BridgeServer, startBridgeServer } from "./bridge/server";
 import { environmentKeyVariables, prepareApiKeys, resolveApiKey } from "./provider/api-keys";
+import { resolveContextSize } from "./provider/context-size";
 import { ModelDiscoveryIpc } from "./provider/model-discovery";
 import { fetchModelPricing } from "./provider/model-pricing-provider";
 import { useModelProvider } from "./provider/model-provider";
@@ -48,8 +49,17 @@ export default class LensExtensionAiMain extends Main.LensExtension {
     const token = randomBytes(32).toString("hex");
     preferencesStore.aiProxyPort = null;
 
-    const runtime = new AgentRuntime({ name: this.name, version: this.version }, () =>
-      useModelProvider(this.credentials).getModel(),
+    const runtime = new AgentRuntime(
+      { name: this.name, version: this.version },
+      () => useModelProvider(this.credentials).getModel(),
+      undefined,
+      (load) =>
+        resolveContextSize({
+          preferences: preferencesStore,
+          getApiKey: () => resolveApiKey(this.credentials, AIProviders.OPEN_AI),
+          fetch: Main.Util.fetch,
+          load,
+        }),
     );
     this.runtime = runtime;
     this.bridge = await startBridgeServer({
