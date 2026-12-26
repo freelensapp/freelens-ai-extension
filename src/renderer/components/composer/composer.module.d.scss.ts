@@ -7,6 +7,7 @@ declare const classNames: {
   readonly controls: "controls";
   readonly left: "left";
   readonly badge: "badge";
+  readonly effort: "effort";
   readonly right: "right";
   readonly namespaces: "namespaces";
   readonly send: "send";

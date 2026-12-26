@@ -64,7 +64,8 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
   // The one provider in use, null for none. The preferences show its fields and models
   // only, and the chat its models only; the others keep their key, URL and models.
   activeProvider: AIProviders | null = DEFAULT_ACTIVE_PROVIDER;
-  // Of the models of every provider. The name is the one that saved files have.
+  // The effort of the chat, for the models of every provider that take one (reasoning-effort.ts), empty
+  // for the default. The name is the one that saved files have.
   openAIReasoningEffort: string = "";
   disableThinking: boolean = false;
   // The context, in tokens, of the models behind the user's own base URL of the OpenAI

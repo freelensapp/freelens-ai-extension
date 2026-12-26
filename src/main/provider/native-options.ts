@@ -3,8 +3,9 @@
 // temperature: current Claude models refuse one, and Google advises to keep the
 // default of Gemini.
 
-import { REASONING_EFFORTS } from "../../common/provider/ai-models";
-import { bindsThinkingToHistory, lacksAdaptiveThinking, showsThoughts } from "./model-capabilities";
+import { AIProviders } from "../../common/provider/ai-models";
+import { bindsThinkingToHistory, lacksAdaptiveThinking, showsThoughts } from "../../common/provider/model-capabilities";
+import { takesReasoningEffort, toReasoningEffort } from "../../common/provider/reasoning-effort";
 
 import type { JSONObject, LanguageModelV4CallOptions, LanguageModelV4Prompt } from "@ai-sdk/provider";
 import type { LanguageModelMiddleware } from "ai";
@@ -14,8 +15,8 @@ export interface NativeModelOptions {
   providerOptions: Record<string, JSONObject>;
 }
 
-const reasoningOf = (effort: string | undefined): Pick<NativeModelOptions, "reasoning"> => {
-  const reasoning = REASONING_EFFORTS.find((value) => value === effort);
+const reasoningOf = (provider: AIProviders, name: string, effort?: string): Pick<NativeModelOptions, "reasoning"> => {
+  const reasoning = takesReasoningEffort({ provider, name }) ? toReasoningEffort(effort) : undefined;
   return reasoning ? { reasoning } : {};
 };
 
@@ -36,11 +37,11 @@ export const buildAnthropicModelOptions = (modelName: string, reasoningEffort?: 
       ...(bindsThinkingToHistory(modelName) ? { blockBinding: { prefixMismatchBehavior: "drop_block" } } : {}),
     };
   }
-  return { ...reasoningOf(reasoningEffort), providerOptions: { anthropic: options } };
+  return { ...reasoningOf(AIProviders.ANTHROPIC, modelName, reasoningEffort), providerOptions: { anthropic: options } };
 };
 
 export const buildGoogleModelOptions = (modelName: string, reasoningEffort?: string): NativeModelOptions => ({
-  ...reasoningOf(reasoningEffort),
+  ...reasoningOf(AIProviders.GOOGLE, modelName, reasoningEffort),
   providerOptions: { google: showsThoughts(modelName) ? { thinkingConfig: { includeThoughts: true } } : {} },
 });
 

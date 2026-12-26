@@ -29,14 +29,14 @@ export const ModelDialog = observer(({ onClose }: { onClose: () => void }) => {
               type="button"
               role="option"
               aria-selected={selected}
-              className={styles.model}
+              className={styles.option}
               onClick={() => {
                 preferences.selectModel(model);
                 onClose();
               }}
             >
               <Icon material="check" small className={selected ? styles.check : styles.noCheck} />
-              <span className={styles.modelName}>{model.name}</span>
+              <span className={styles.optionText}>{model.name}</span>
             </button>
           );
         })}

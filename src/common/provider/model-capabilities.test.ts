@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_OPENAI_BASE_URL } from "./ai-models";
 import {
   acceptsReasoningEffort,
   emitsDsmlToolCalls,
+  isOpenAIBaseUrl,
   isOpenAIModel,
   isReasoningModel,
   requiresResponsesApi,
@@ -100,5 +102,13 @@ describe("supportsTemperature", () => {
 
   it.each(["gpt-4.1", "gpt-4o", "deepseek-v4-pro", "qwen3:8b", "gemini-4-hydrogen"])("keeps it for %s", (name) => {
     expect(supportsTemperature(name)).toBe(true);
+  });
+});
+
+describe("isOpenAIBaseUrl", () => {
+  it("matches the OpenAI API with or without a trailing slash, and nothing else", () => {
+    expect(isOpenAIBaseUrl(DEFAULT_OPENAI_BASE_URL)).toBe(true);
+    expect(isOpenAIBaseUrl(` ${DEFAULT_OPENAI_BASE_URL}/ `)).toBe(true);
+    expect(isOpenAIBaseUrl("https://gateway.example.com/v1")).toBe(false);
   });
 });

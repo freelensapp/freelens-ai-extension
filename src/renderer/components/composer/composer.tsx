@@ -4,6 +4,7 @@ import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import { BUILTIN_PROMPT_SHORTCUTS, parsePromptShortcuts } from "../../../common/chat/prompt-shortcuts";
 import { isAgentConfigured } from "../../../common/provider/chat-readiness";
 import { formatCost } from "../../../common/provider/model-pricing";
+import { isThinkingDisabled, takesReasoningEffort, toReasoningEffort } from "../../../common/provider/reasoning-effort";
 import { PreferencesStore } from "../../../common/store";
 import { getTextMessage } from "../../business/objects/message-object-provider";
 import useChatService from "../../business/service/chat-service";
@@ -13,6 +14,7 @@ import { Donut } from "../donut";
 import styles from "./composer.module.scss";
 import { ContextDialog } from "./context-dialog";
 import { CostDialog } from "./cost-dialog";
+import { EFFORT_TITLES, EffortDialog } from "./effort-dialog";
 import { ModelDialog } from "./model-dialog";
 import { PermissionModeSelect } from "./permission-mode-select";
 import { ToolsDialog } from "./tools-dialog";
@@ -27,7 +29,13 @@ const MAX_LINES = 9;
 // The unsent text outlives the chat page, for a look at another page.
 const DRAFT_STORAGE_KEY = "chatInputDraft";
 
-const DIALOGS = { model: ModelDialog, tools: ToolsDialog, context: ContextDialog, cost: CostDialog };
+const DIALOGS = {
+  model: ModelDialog,
+  effort: EffortDialog,
+  tools: ToolsDialog,
+  context: ContextDialog,
+  cost: CostDialog,
+};
 
 /** The prompt field of the chat with its controls, and the ready questions above it. */
 export const Composer = observer(() => {
@@ -44,6 +52,16 @@ export const Composer = observer(() => {
   const busy = chat.isLoading || chat.pendingApproval !== undefined;
   const agentConfigured = isAgentConfigured(preferences);
 
+  const { selection } = preferences;
+  const takesEffort = selection !== undefined && takesReasoningEffort(selection);
+  const effort = toReasoningEffort(preferences.openAIReasoningEffort);
+  const effortTitle =
+    selection && isThinkingDisabled(preferences, selection)
+      ? "No thinking"
+      : effort
+        ? EFFORT_TITLES[effort]
+        : "Default";
+
   const changeText = (value: string, dismissMenu = false) => {
     setText(value);
     window.sessionStorage.setItem(DRAFT_STORAGE_KEY, value);
@@ -53,6 +71,12 @@ export const Composer = observer(() => {
 
   const commands: ChatCommand[] = [
     { name: "model", label: `Switch model (${chat.selectedModel || "none"})...`, run: () => setDialog("model") },
+    {
+      name: "effort",
+      label: `Effort (${takesEffort ? effortTitle : "not for this model"})...`,
+      disabled: !takesEffort,
+      run: () => setDialog("effort"),
+    },
     { name: "tools", label: "Tools...", run: () => setDialog("tools") },
     { name: "context", label: "Context...", run: () => setDialog("context") },
     { name: "cost", label: "Cost...", run: () => setDialog("cost") },
@@ -216,6 +240,17 @@ export const Composer = observer(() => {
                 onClick={() => setDialog("model")}
               >
                 {chat.selectedModel}
+              </button>
+            )}
+            {agentConfigured && takesEffort && (
+              <button
+                type="button"
+                className={`${styles.badge} ${styles.effort}`}
+                title={`Effort: ${effortTitle}`}
+                aria-label={`Effort: ${effortTitle}`}
+                onClick={() => setDialog("effort")}
+              >
+                {effortTitle}
               </button>
             )}
           </div>
