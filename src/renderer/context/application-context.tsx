@@ -23,6 +23,7 @@ import type { Renderer } from "@freelensapp/extensions";
 import type {
   CompactRequest,
   CompactResponse,
+  ContextResponse,
   ModelPricingResponse,
   ToolDescription,
   ToolResultView,
@@ -60,7 +61,7 @@ export interface AppContextType {
   // the compaction decision; updated live as the run progresses.
   lastInputTokens: number;
   // Largest single LLM call's input tokens in the last run - a transient
-  // intra-turn spike shown only in the usage dialog, never used to size the
+  // intra-turn spike shown only in the context dialog, never used to size the
   // gauge or trigger compaction.
   lastPeakInputTokens: number;
   addTokenUsage: (usage: TokenUsage) => void;
@@ -69,6 +70,8 @@ export interface AppContextType {
   // Max input tokens for the selected model from the fetched pricing data,
   // falling back to a conservative default for unknown models.
   getMaxInputTokens: () => number;
+  // Whether that is the limit of the model, not the default.
+  isMaxInputTokensKnown: boolean;
   // Has main replace the conversation of the agent with a summary of it.
   // `dropOnFailure`: see `CompactRequest`.
   compactSession: (dropOnFailure: boolean, signal: AbortSignal) => Promise<void>;
@@ -86,6 +89,8 @@ export interface AppContextType {
   clearChat: () => Promise<void>;
   changeInterruptStatus: (id: string, status: boolean) => void;
   getAvailableTools: () => Promise<ToolDescription[]>;
+  // What fills the context of the model, from the conversation in main.
+  getContext: () => Promise<ContextResponse>;
   // Opens this extension's preferences tab, in the root frame.
   navigateToPreferences: () => void;
 }
@@ -218,6 +223,8 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
 
   const getAvailableTools = async () => (await getFromBridge<ToolsResponse>(BridgeRoute.tools, { clusterId })).tools;
 
+  const getContext = () => getFromBridge<ContextResponse>(BridgeRoute.context, { clusterId, conversationId });
+
   // The chat runs in the cluster frame and the preferences live in the root
   // frame; `navigateToPreferences()` reaches the root frame from here, which
   // `Renderer.Navigation.navigate` cannot.
@@ -276,6 +283,7 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
         setLastInputTokens,
         setLastPeakInputTokens,
         getMaxInputTokens,
+        isMaxInputTokensKnown: selectedPricing?.maxInputTokens !== undefined,
         compactSession,
         takeExplainEvent,
         setPermissionMode,
@@ -289,6 +297,7 @@ export const ApplicationContextProvider = observer(({ extension, children }: App
         clearChat,
         changeInterruptStatus,
         getAvailableTools,
+        getContext,
         navigateToPreferences,
       }}
     >

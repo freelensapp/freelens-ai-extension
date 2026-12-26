@@ -100,6 +100,7 @@ describe("createBridgeRoutes over HTTP", () => {
     compact: vi.fn(async (_request: CompactRequest, _signal: AbortSignal) => ({ contextTokens: 2 })),
     clear: vi.fn(async () => ({})),
     tools: vi.fn(async () => [{ name: "freelens_resources", description: "Get all namespaces" }]),
+    context: vi.fn(async () => ({ instructions: 7 })),
   });
 
   const start = async (runtime: ReturnType<typeof fakeRuntime>) => {
@@ -226,7 +227,7 @@ describe("createBridgeRoutes over HTTP", () => {
     });
   });
 
-  it("answers compact, clear, the tools and the pricing with JSON", async () => {
+  it("answers compact, clear, the tools, the context and the pricing with JSON", async () => {
     const runtime = fakeRuntime();
     const base = await start(runtime);
     const get = (path: string) => fetch(`${base}${path}`, { headers: { [BRIDGE_TOKEN_HEADER]: TOKEN } });
@@ -239,6 +240,11 @@ describe("createBridgeRoutes over HTTP", () => {
     expect(await (await get(`${BridgeRoute.tools}?clusterId=c1`)).json()).toEqual({
       tools: [{ name: "freelens_resources", description: "Get all namespaces" }],
     });
+    expect(await (await get(`${BridgeRoute.context}?clusterId=c1&conversationId=t1`)).json()).toEqual({
+      instructions: 7,
+    });
+    expect(runtime.context).toHaveBeenCalledWith({ clusterId: "c1", conversationId: "t1" });
+    expect((await get(`${BridgeRoute.context}?clusterId=c1`)).status).toBe(500);
     expect(await (await get(BridgeRoute.modelPricing)).json()).toEqual({
       "gpt-5.5": { inputCostPerToken: 1, outputCostPerToken: 2 },
     });

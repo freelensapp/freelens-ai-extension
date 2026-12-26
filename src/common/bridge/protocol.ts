@@ -29,6 +29,8 @@ export const BridgeRoute = {
   clear: "/agent/clear",
   // GET ?clusterId= -> ToolsResponse
   tools: "/agent/tools",
+  // GET ?clusterId=&conversationId= -> ContextResponse
+  context: "/agent/context",
   // GET -> ModelPricingMap
   modelPricing: "/model/pricing",
 } as const;
@@ -87,6 +89,33 @@ export interface ToolDescription {
 
 export interface ToolsResponse {
   tools: ToolDescription[];
+}
+
+export interface ToolResultSize {
+  toolName: string;
+  // What the call was about, as in `ToolCallView`.
+  summary: string;
+  tokens: number;
+}
+
+// What the next request sends to the model, in approximate tokens.
+export interface ContextResponse {
+  // Sent with every request: the instructions of the agent, and the definitions of
+  // its tools.
+  instructions: number;
+  tools: number;
+  toolCount: number;
+  // The stored conversation. `summary` is what a compaction left of the earlier one.
+  summary: number;
+  prompts: number;
+  answers: number;
+  toolCalls: number;
+  toolResults: number;
+  // The turns of the user in it, and the most that a new prompt keeps.
+  turns: number;
+  maxTurns: number;
+  // The largest first.
+  largestResults: ToolResultSize[];
 }
 
 export type ModelPricingResponse = ModelPricingMap;

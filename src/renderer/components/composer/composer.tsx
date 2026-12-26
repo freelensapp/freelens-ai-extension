@@ -11,10 +11,11 @@ import { useApplicationStatusStore } from "../../context/application-context";
 import { type ChatCommand, CommandMenu, matchCommands, SlashMenu } from "../command-menu";
 import { Donut } from "../donut";
 import styles from "./composer.module.scss";
+import { ContextDialog } from "./context-dialog";
+import { CostDialog } from "./cost-dialog";
 import { ModelDialog } from "./model-dialog";
 import { PermissionModeSelect } from "./permission-mode-select";
 import { ToolsDialog } from "./tools-dialog";
-import { UsageDialog } from "./usage-dialog";
 
 const {
   Component: { Button, Icon, NamespaceSelectFilter },
@@ -26,9 +27,7 @@ const MAX_LINES = 9;
 // The unsent text outlives the chat page, for a look at another page.
 const DRAFT_STORAGE_KEY = "chatInputDraft";
 
-type OpenDialog = "model" | "tools" | "usage";
-
-const DIALOGS = { model: ModelDialog, tools: ToolsDialog, usage: UsageDialog };
+const DIALOGS = { model: ModelDialog, tools: ToolsDialog, context: ContextDialog, cost: CostDialog };
 
 /** The prompt field of the chat with its controls, and the ready questions above it. */
 export const Composer = observer(() => {
@@ -38,7 +37,7 @@ export const Composer = observer(() => {
   const [text, setText] = useState(() => window.sessionStorage.getItem(DRAFT_STORAGE_KEY) ?? "");
   const [menuIndex, setMenuIndex] = useState(0);
   const [menuDismissed, setMenuDismissed] = useState(false);
-  const [dialog, setDialog] = useState<OpenDialog>();
+  const [dialog, setDialog] = useState<keyof typeof DIALOGS>();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // A waiting approval holds the chat as a run does.
@@ -55,7 +54,8 @@ export const Composer = observer(() => {
   const commands: ChatCommand[] = [
     { name: "model", label: `Switch model (${chat.selectedModel || "none"})...`, run: () => setDialog("model") },
     { name: "tools", label: "Tools...", run: () => setDialog("tools") },
-    { name: "usage", label: "Usage...", run: () => setDialog("usage") },
+    { name: "context", label: "Context...", run: () => setDialog("context") },
+    { name: "cost", label: "Cost...", run: () => setDialog("cost") },
     { name: "compact", label: "Compact", disabled: busy || chat.lastInputTokens === 0, run: compact },
     {
       name: "clear",
@@ -185,17 +185,17 @@ export const Composer = observer(() => {
                 <Donut
                   rings={[context]}
                   label={`${context}%`}
-                  ariaLabel={`Context ${context}% used. Open usage.`}
+                  ariaLabel={`Context ${context}% used. Show details.`}
                   title={`Context: ${context}% used`}
-                  onClick={() => setDialog("usage")}
+                  onClick={() => setDialog("context")}
                 />
                 {chat.sessionCost !== undefined && cost && (
                   <Donut
                     rings={[limit > 0 ? (chat.sessionCost / limit) * 100 : 0]}
                     label={cost}
-                    ariaLabel={`${costTitle}. Open usage.`}
+                    ariaLabel={`${costTitle}. Show details.`}
                     title={costTitle}
-                    onClick={() => setDialog("usage")}
+                    onClick={() => setDialog("cost")}
                   />
                 )}
               </>

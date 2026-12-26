@@ -4,6 +4,7 @@ import type {
   AgentRunInput,
   AgentRunRequest,
   CompactRequest,
+  ContextResponse,
   ConversationRequest,
   ExplainRequest,
   ModelPricingResponse,
@@ -79,14 +80,21 @@ export const parseExplainRequest = (body: unknown): ExplainRequest => {
   return { clusterId: requireString(record, "clusterId"), text: requireString(record, "text") };
 };
 
-// The cluster whose tools are listed: the MCP servers run per cluster.
-export const parseToolsQuery = (query: URLSearchParams): string => {
-  const clusterId = query.get("clusterId");
-  if (!clusterId) {
-    throw new Error('The request has no "clusterId".');
+const requireQuery = (query: URLSearchParams, key: string): string => {
+  const value = query.get(key);
+  if (!value) {
+    throw new Error(`The request has no "${key}".`);
   }
-  return clusterId;
+  return value;
 };
+
+// The cluster whose tools are listed: the MCP servers run per cluster.
+export const parseToolsQuery = (query: URLSearchParams): string => requireQuery(query, "clusterId");
+
+export const parseContextQuery = (query: URLSearchParams): ConversationRequest => ({
+  clusterId: requireQuery(query, "clusterId"),
+  conversationId: requireQuery(query, "conversationId"),
+});
 
 export const createBridgeRoutes = ({
   runtime,
@@ -119,6 +127,11 @@ export const createBridgeRoutes = ({
     method: "GET",
     kind: "json",
     handle: async ({ query }): Promise<ToolsResponse> => ({ tools: await runtime.tools(parseToolsQuery(query)) }),
+  },
+  [BridgeRoute.context]: {
+    method: "GET",
+    kind: "json",
+    handle: ({ query }): Promise<ContextResponse> => runtime.context(parseContextQuery(query)),
   },
   [BridgeRoute.modelPricing]: {
     method: "GET",

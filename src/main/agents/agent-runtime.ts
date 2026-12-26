@@ -12,13 +12,16 @@ import { compareStructural, reaction } from "mobx";
 import { checkpointNamespace } from "../../common/agent/checkpoint-namespace";
 import { BridgeErrorCode } from "../../common/bridge/protocol";
 import { providerBaseUrl } from "../../common/provider/ai-models";
+import { approximateTokenCount } from "../../common/provider/token-estimate";
 import { AgentStateStore, PreferencesStore } from "../../common/store";
 import { BridgeRequestError } from "../bridge/bridge-error";
 import { McpClients } from "../mcp/mcp-clients";
+import { agentInstructions } from "../provider/agent-rules-provider";
 import useLog from "../utils/logger";
 import { pendingApprovalEvent, runAgent } from "./agent-service";
 import { type AgentKind, buildFreelensAgent, buildMcpAgent, type ChatAgent } from "./agents";
 import { useAiAnalysisService } from "./ai-analysis-service";
+import { conversationUsage, toolDefinitionTokens } from "./context-usage";
 import {
   approximateConversationTokens,
   closeUnfinishedCalls,
@@ -29,7 +32,7 @@ import {
 } from "./conversation";
 import { describeAgentError } from "./describe-error";
 import { useSessionCompactionService } from "./session-compaction-service";
-import { kubernetesToolDescriptions } from "./tools/kubernetes-tools";
+import { buildKubernetesTools, kubernetesToolDescriptions } from "./tools/kubernetes-tools";
 
 import type { LanguageModel, ModelMessage } from "ai";
 
@@ -37,6 +40,7 @@ import type {
   AgentRunRequest,
   CompactRequest,
   CompactResponse,
+  ContextResponse,
   ConversationRequest,
   ExplainRequest,
   NamespaceView,
@@ -269,5 +273,25 @@ export class AgentRuntime {
       }));
     }
     return kubernetesToolDescriptions();
+  }
+
+  /** What fills the context of the model; it sends nothing to the model. */
+  async context({ clusterId, conversationId }: ConversationRequest): Promise<ContextResponse> {
+    const kind = this.activeKind;
+    const mcp = kind === "mcp";
+    const tools = mcp
+      ? await this.mcpClients.getTools(clusterId, this.preferencesStore.mcpConfiguration)
+      : buildKubernetesTools({
+          client: getKubeClient(clusterId),
+          appContext: { extension: this.extension },
+          registry: this.processes,
+        });
+    return {
+      // The MCP agent has no instructions.
+      instructions: mcp ? 0 : approximateTokenCount(agentInstructions()),
+      tools: await toolDefinitionTokens(tools),
+      toolCount: Object.keys(tools).length,
+      ...conversationUsage(this.loadConversation(clusterId, kind, conversationId)),
+    };
   }
 }

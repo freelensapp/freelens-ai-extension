@@ -14,5 +14,12 @@ declare const classNames: {
   readonly row: "row";
   readonly value: "value";
   readonly hint: "hint";
+  readonly name: "name";
+  readonly header: "header";
+  readonly summary: "summary";
+  readonly summaryModel: "summaryModel";
+  readonly bar: "bar";
+  readonly segment: "segment";
+  readonly swatch: "swatch";
 };
 export = classNames;
