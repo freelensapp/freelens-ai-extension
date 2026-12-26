@@ -111,38 +111,58 @@ put a gateway such as LiteLLM in front of them.
 
 ### Ollama
 
-Ollama has an OpenAI-compatible API of its own, so no gateway is needed. In the
-OpenAI section:
+1. Install [Ollama](https://ollama.com) and start it.
+2. Pull a model that supports
+   [tool calling](https://ollama.com/search?c=tools): `ollama pull <model>`.
+3. Give it a [large enough context](#the-context-of-a-local-model): move the slider in
+   the settings of the Ollama app, or start the server with
+   `OLLAMA_CONTEXT_LENGTH=32768 ollama serve`.
+4. In the preferences of the extension, turn on **OpenAI** and set its **Base URL** to
+   `http://localhost:11434/v1`.
+5. Save any text as the **API key**. Ollama ignores it, but the chat needs one.
+6. Add the model from the list, which shows what you have pulled, as `ollama list` does.
 
-- set the **Base URL** to `http://localhost:11434/v1`;
-- save any text as the **API key**: Ollama ignores it, but the chat needs one;
-- add a model from the list. It shows what you have pulled, with the tags, as
-  `ollama list` does. Choose one that supports tool calling.
-
-For a model that thinks for long before it answers, turn on **Disable thinking
-mode**. It needs a recent Ollama, and a few models think anyway.
-
-Ollama picks the context by the memory of the graphics card, and with less than 24 GiB
-it is 4,096 tokens, too few for the instructions and the tools of the agent. Set a larger
-one in the settings of Ollama, or with the variable `OLLAMA_CONTEXT_LENGTH` of
-`ollama serve`: at least 16,384 tokens, and more if your memory allows it. A list of ten
-pods takes about 20,000. The extension asks Ollama for the size, cuts the results of tools
-that do not fit, and tells you so in the chat.
+`ollama ps` shows the context of a loaded model.
 
 ### LM Studio
 
-[LM Studio](https://lmstudio.ai) works in the same way. Start its server, and in the OpenAI
-section:
+1. Install [LM Studio](https://lmstudio.ai) and download a model that supports tool use,
+   which the app marks with a hammer.
+2. Load it with a [large enough context](#the-context-of-a-local-model): set the context
+   length among the load options of the model, or run
+   `lms load <model> --context-length 32768`.
+3. Start the server: **Start server** in the Developer tab, or `lms server start`.
+4. In the preferences of the extension, turn on **OpenAI** and set its **Base URL** to
+   `http://localhost:1234/v1`.
+5. Save any text as the **API key**, or your token if you turned on authentication in
+   LM Studio.
+6. Add the model from the list.
 
-- set the **Base URL** to `http://localhost:1234/v1`;
-- save any text as the **API key**, unless you turned on authentication in LM Studio;
-- add a model from the list. Choose one that supports tool use.
+`lms ps` shows the context of a loaded model.
 
-Load the model with a context of at least 16,384 tokens, for the same reasons as with
-Ollama. The extension asks LM Studio for the size too.
+### The context of a local model
 
-For another server with a small context, type the size into **Context size** of the OpenAI
-section. Without it 128,000 tokens are assumed.
+A local model is often loaded with a small part of the context it could have, to save
+memory. With less than 24 GiB of video memory, Ollama takes 4,096 tokens by default. The
+instructions and the tools of the agent alone need more than that, and a list of ten
+pods about 20,000 more. So:
+
+- 16,384 tokens is the least that is of use;
+- 32,768 or more is better, if your memory allows it.
+
+The extension asks Ollama and LM Studio for the size. When the results of the tools do
+not fit, it cuts them and says so in the chat; ask for less then, such as the pods of one
+namespace. For another server, type the size into **Context size** of the OpenAI section.
+Without it 128,000 tokens are assumed.
+
+If a local model does not do well:
+
+- **It thinks for long before it answers.** Turn on **Disable thinking mode**. With
+  Ollama it needs a recent version, and a few models think anyway.
+- **It answers without looking into the cluster, or calls the wrong tools.** Try a
+  larger model: small ones make such mistakes often.
+- **It is not in the list.** Check that the server runs and that the base URL ends
+  with `/v1`.
 
 ### Gateways and other OpenAI-compatible APIs
 
@@ -246,6 +266,8 @@ Besides the providers and their models, you can set:
 
 - **Reasoning effort**, for the models of Anthropic and Google, and for the reasoning
   models of OpenAI, DeepSeek and Qwen;
+- **Context size** and **Disable thinking mode**, for
+  [local models](#the-context-of-a-local-model);
 - **Your ready questions**, next to the built-in ones;
 - **Custom agent rules**, your own instructions for the agent;
 - **Change the base prompt**, to replace the instructions of the agent itself. A
