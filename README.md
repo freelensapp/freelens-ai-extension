@@ -207,7 +207,7 @@ file may still hold it.
 Open a cluster and click **Freelens AI** in the sidebar. Type a question, or start
 with one of the ready ones above the prompt, such as "Why are pods failing?". The
 menu of a warning Event has **Explain**, which opens the chat with an analysis of
-the event.
+the event. The agent remembers it, so you can go on with "Fix it".
 
 ### What the agent can do
 

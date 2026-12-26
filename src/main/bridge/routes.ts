@@ -77,8 +77,7 @@ export const parseAgentRunRequest = (body: unknown): AgentRunRequest => {
 };
 
 export const parseExplainRequest = (body: unknown): ExplainRequest => {
-  const record = requireRecord(body);
-  return { clusterId: requireString(record, "clusterId"), text: requireString(record, "text") };
+  return { ...parseConversationRequest(body), text: requireString(requireRecord(body), "text") };
 };
 
 const requireQuery = (query: URLSearchParams, key: string): string => {

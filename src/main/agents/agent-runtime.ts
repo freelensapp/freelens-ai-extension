@@ -59,7 +59,7 @@ export class AgentRuntime {
   private readonly disposers: (() => void)[];
   // The kubectl and helm that the tools of all runs have started.
   private readonly processes = new ProcessRegistry();
-  // The run of each cluster. A run stores its conversation when it is stopped,
+  // The run of each cluster, "Explain" included. A run stores its conversation when it is stopped,
   // so whatever replaces the conversation next stops the run and waits for it.
   private readonly runs = new Map<string, { controller: AbortController; ended: Promise<void> }>();
 
@@ -166,8 +166,19 @@ export class AgentRuntime {
     await run?.ended;
   }
 
-  async *run(request: AgentRunRequest, requestSignal: AbortSignal) {
-    const { clusterId } = request;
+  run(request: AgentRunRequest, requestSignal: AbortSignal) {
+    return this.asOnlyRun(request.clusterId, requestSignal, (signal) => this.runConversation(request, signal));
+  }
+
+  explain(request: ExplainRequest, requestSignal: AbortSignal) {
+    return this.asOnlyRun(request.clusterId, requestSignal, (signal) => this.explainInConversation(request, signal));
+  }
+
+  private async *asOnlyRun<T>(
+    clusterId: string,
+    requestSignal: AbortSignal,
+    start: (signal: AbortSignal) => AsyncGenerator<T>,
+  ) {
     const controller = new AbortController();
     const ended = Promise.withResolvers<void>();
     const previous = this.stopRun(clusterId);
@@ -175,7 +186,7 @@ export class AgentRuntime {
     this.runs.set(clusterId, run);
     try {
       await previous;
-      yield* this.runConversation(request, AbortSignal.any([requestSignal, controller.signal]));
+      yield* start(AbortSignal.any([requestSignal, controller.signal]));
     } finally {
       if (this.runs.get(clusterId) === run) {
         this.runs.delete(clusterId);
@@ -242,13 +253,33 @@ export class AgentRuntime {
     }
   }
 
-  async *explain({ text }: ExplainRequest, signal: AbortSignal) {
+  // The model gets the text alone, without the conversation. The explanation is a turn
+  // of the conversation all the same, so that the next prompt can refer to it.
+  private async *explainInConversation({ clusterId, conversationId, text }: ExplainRequest, signal: AbortSignal) {
+    const kind = this.activeKind;
+    let answer = "";
+    const remember = (): number => {
+      const stored = this.loadConversation(clusterId, kind, conversationId);
+      const messages = trimHistory([...closeUnfinishedCalls(stored), { role: "user", content: text }]);
+      messages.push({ role: "assistant", content: answer });
+      this.saveConversation(clusterId, kind, conversationId, messages);
+      return approximateConversationTokens(messages) - approximateConversationTokens(stored);
+    };
     try {
-      for await (const chunk of useAiAnalysisService(this.getModel).analyze(text, signal)) {
-        yield { type: "text" as const, text: chunk };
+      for await (const event of useAiAnalysisService(this.getModel).analyze(text, signal)) {
+        if (event.type === "text") {
+          answer += event.text;
+        }
+        yield event;
+      }
+      if (answer) {
+        yield { type: "context" as const, addedTokens: remember() };
       }
     } catch (error) {
       if (signal.aborted) {
+        if (answer) {
+          remember();
+        }
         this.log.info("The AI analysis was stopped");
         throw error;
       }

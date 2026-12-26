@@ -1,12 +1,17 @@
 import { type LanguageModel, streamText } from "ai";
 import { isAgentConfigured } from "../../common/provider/chat-readiness";
+import { tokenUsageFromModelUsage } from "../../common/service/token-usage";
 import { PreferencesStore } from "../../common/store";
 import { analysisPrompt } from "../provider/prompt-template-provider";
 import useLog from "../utils/logger";
 import { assertNotDeclined } from "./describe-error";
 
+import type { ExplainEvent } from "../../common/bridge/protocol";
+
+export type AnalysisEvent = Extract<ExplainEvent, { type: "text" | "usage" }>;
+
 export interface AiAnalysisService {
-  analyze: (message: string, signal: AbortSignal) => AsyncGenerator<string, void, unknown>;
+  analyze: (message: string, signal: AbortSignal) => AsyncGenerator<AnalysisEvent, void, unknown>;
 }
 
 // Explain: one streamed model call over the text of an event or an object. The
@@ -15,7 +20,7 @@ export interface AiAnalysisService {
 export const useAiAnalysisService = (getModel: () => Promise<LanguageModel>) => {
   const { log } = useLog("useAiAnalysisService");
 
-  const analyze = async function* (message: string, signal: AbortSignal) {
+  const analyze = async function* (message: string, signal: AbortSignal): AsyncGenerator<AnalysisEvent> {
     log.debug("Starting AI analysis for message: ", message);
 
     if (!message) {
@@ -35,12 +40,17 @@ export const useAiAnalysisService = (getModel: () => Promise<LanguageModel>) => 
       switch (part.type) {
         case "text-delta":
           if (part.text) {
-            yield part.text;
+            yield { type: "text", text: part.text };
           }
           break;
-        case "finish-step":
+        case "finish-step": {
+          const tokenUsage = tokenUsageFromModelUsage(part.usage);
+          if (tokenUsage) {
+            yield { type: "usage", tokenUsage };
+          }
           assertNotDeclined(part.finishReason);
           break;
+        }
         case "error":
           throw part.error instanceof Error ? part.error : new Error(String(part.error));
         case "abort":

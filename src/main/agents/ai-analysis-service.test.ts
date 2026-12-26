@@ -4,7 +4,7 @@ import { finishPart, scriptedModel } from "../../../test/mock-language-model";
 import { AIProviders, PROVIDERS } from "../../common/provider/ai-models";
 import { PreferencesStore } from "../../common/store";
 import { useModelProvider } from "../provider/model-provider";
-import { useAiAnalysisService } from "./ai-analysis-service";
+import { type AnalysisEvent, useAiAnalysisService } from "./ai-analysis-service";
 
 const preferences = () => PreferencesStore.getInstanceOrCreate<PreferencesStore>();
 
@@ -70,21 +70,27 @@ describe("useAiAnalysisService().analyze", () => {
     await credentials.set(PROVIDERS[AIProviders.OPEN_AI].credential, "preferences-key");
     const { analyze } = useAiAnalysisService(useModelProvider(credentials).getModel);
 
-    const chunks: string[] = [];
-    for await (const chunk of analyze("Back-off restarting", new AbortController().signal)) {
-      chunks.push(chunk);
+    const events: AnalysisEvent[] = [];
+    for await (const event of analyze("Back-off restarting", new AbortController().signal)) {
+      events.push(event);
     }
 
     expect(String(vi.mocked(Main.Util.fetch).mock.calls[0]?.[0])).toBe("https://api.openai.com/v1/responses");
-    expect(chunks.join("")).toBe("The event is a warning.");
+    expect(events).toEqual([
+      { type: "text", text: "The event " },
+      { type: "text", text: "is a warning." },
+      { type: "usage", tokenUsage: { input: 3, cached: 0, output: 2 } },
+    ]);
   });
 
   it("fails with the reason when the provider declines the request", async () => {
     preferences().savedKeys = [AIProviders.OPEN_AI];
     const { analyze } = useAiAnalysisService(async () => scriptedModel(() => [finishPart("content-filter")]));
 
-    await expect(analyze("Back-off restarting", new AbortController().signal).next()).rejects.toThrow(
-      "declined this request",
-    );
+    const events = analyze("Back-off restarting", new AbortController().signal);
+
+    // The call counts all the same.
+    expect((await events.next()).value).toMatchObject({ type: "usage" });
+    await expect(events.next()).rejects.toThrow("declined this request");
   });
 });

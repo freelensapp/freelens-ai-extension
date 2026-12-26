@@ -67,8 +67,7 @@ export interface AgentRunRequest extends ConversationRequest {
   namespaces?: NamespaceView;
 }
 
-export interface ExplainRequest {
-  clusterId: string;
+export interface ExplainRequest extends ConversationRequest {
   text: string;
 }
 
@@ -210,4 +209,10 @@ export type AgentRunEvent =
   | BridgeCancelledEvent;
 
 export type ExplainEvent =
-  { type: "text"; text: string } | { type: "error"; error: BridgeError } | { type: "done" } | BridgeCancelledEvent;
+  | { type: "text"; text: string }
+  | { type: "usage"; tokenUsage: TokenUsage }
+  // How much larger the conversation of the agent is with the explanation.
+  | { type: "context"; addedTokens: number }
+  | { type: "error"; error: BridgeError }
+  | { type: "done" }
+  | BridgeCancelledEvent;
