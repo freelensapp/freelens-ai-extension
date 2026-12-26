@@ -50,10 +50,11 @@ describe("buildGoogleModelOptions", () => {
     ["gemini-2.5-flash", true],
     ["gemini-2.0-flash", false],
     ["gemma-4-31b-it", false],
-  ])("asks for the thoughts of %s: %s", (name, asked) => {
-    expect(buildGoogleModelOptions(name, "high")).toEqual({
-      reasoning: "high",
-      providerOptions: { google: asked ? { thinkingConfig: { includeThoughts: true } } : {} },
-    });
+  ])("asks for the thoughts of %s, with the effort: %s", (name, thinks) => {
+    expect(buildGoogleModelOptions(name, "high")).toEqual(
+      thinks
+        ? { reasoning: "high", providerOptions: { google: { thinkingConfig: { includeThoughts: true } } } }
+        : { providerOptions: { google: {} } },
+    );
   });
 });

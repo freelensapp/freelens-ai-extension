@@ -127,7 +127,8 @@ describe("Composer", () => {
     await renderComposer();
 
     type("/");
-    expect(within(screen.getByRole("listbox")).getAllByRole("option")).toHaveLength(7);
+    expect(within(screen.getByRole("listbox")).getAllByRole("option")).toHaveLength(8);
+    await press("ArrowDown");
     await press("ArrowDown");
     await press("Enter");
     expect(field().value).toBe("/tools");
@@ -269,6 +270,44 @@ describe("Composer", () => {
     expect(preferences().selection).toEqual(second);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(button(`Model: ${second.name}`)).toBeDefined();
+  });
+
+  it("sets the effort, and goes back to the default of the model", async () => {
+    await renderComposer();
+
+    fireEvent.click(button("Effort: Default"));
+    expect(screen.getByRole("option", { name: /^Default/ }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("option", { name: /^Extra High/ }));
+    expect(preferences().openAIReasoningEffort).toBe("xhigh");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(button("Effort: Extra High"));
+    fireEvent.click(screen.getByRole("option", { name: /^Default/ }));
+    expect(preferences().openAIReasoningEffort).toBe("");
+  });
+
+  it("offers no effort for a model that takes none", async () => {
+    preferences().models = [{ ...gpt, name: "gpt-4.1" }];
+    preferences().openAIReasoningEffort = "high";
+    await renderComposer();
+
+    expect(screen.queryByRole("button", { name: /^Effort/ })).toBeNull();
+    fireEvent.click(button("Commands"));
+    const command = screen.getByRole("menuitem", { name: /^Effort \(not for this model\)/ }) as HTMLButtonElement;
+    expect(command.disabled).toBe(true);
+  });
+
+  it("tells that the preferences turned the thinking off", async () => {
+    preferences().models = [{ ...gpt, name: "qwen3:8b" }];
+    preferences().openAIBaseUrl = "http://localhost:11434/v1";
+    preferences().openAIReasoningEffort = "high";
+    preferences().disableThinking = true;
+    await renderComposer();
+
+    fireEvent.click(button("Effort: No thinking"));
+    expect(screen.queryByRole("listbox", { name: "Effort levels" })).toBeNull();
+    fireEvent.click(button(/^Change "Disable thinking mode"/));
+    expect(extension.navigateToPreferences).toHaveBeenCalledTimes(1);
   });
 
   it("offers the models of the provider that is turned on only", async () => {

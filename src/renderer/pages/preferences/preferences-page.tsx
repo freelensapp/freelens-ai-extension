@@ -2,7 +2,7 @@ import { Renderer } from "@freelensapp/extensions";
 import * as MobxReact from "mobx-react";
 import * as React from "react";
 import { basePromptToStore, DEFAULT_BASE_PROMPT } from "../../../common/agent/base-prompt";
-import { AIProviders, PROVIDERS, REASONING_EFFORTS } from "../../../common/provider/ai-models";
+import { AIProviders, PROVIDERS } from "../../../common/provider/ai-models";
 import { addModel, removeModel } from "../../../common/provider/model-list";
 import { TextEditor } from "../../components/text-editor/text-editor";
 import { ApiKeyField, type ApiKeyFieldProps } from "./api-key-field";
@@ -75,23 +75,8 @@ function useStoreValueOnBlur(read: () => string, commit: (next: string) => void)
 }
 
 const {
-  Component: { Icon, Input, Select, Switch, HorizontalLine },
+  Component: { Icon, Input, Switch, HorizontalLine },
 } = Renderer;
-
-type SelectOption<T> = Renderer.Component.SelectOption<T>;
-
-const REASONING_EFFORT_LABELS: Record<(typeof REASONING_EFFORTS)[number], string> = {
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-  xhigh: "Extra high",
-  max: "Maximum",
-};
-
-const REASONING_EFFORT_OPTIONS: SelectOption<string>[] = [
-  { value: "", label: "Default" },
-  ...REASONING_EFFORTS.map((effort) => ({ value: effort, label: REASONING_EFFORT_LABELS[effort] })),
-];
 
 interface ProviderSectionProps extends ApiKeyFieldProps {
   hint?: string;
@@ -185,8 +170,8 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
         <div className={styles.label}>Disable thinking mode</div>
         <div className={styles.hint}>
           Asks DeepSeek, Qwen and other models behind your own base URL, such as those of Ollama or LiteLLM, to answer
-          without thinking first. It takes precedence over the reasoning effort, and does not apply to the models of
-          OpenAI.
+          without thinking first. It takes precedence over the effort chosen in the chat, and does not apply to the
+          models of OpenAI.
         </div>
         <Switch
           className={styles.switch}
@@ -244,20 +229,6 @@ export const PreferencesPage = observer(({ extension }: { extension: Renderer.Le
       ) : (
         <div className={styles.sectionHint}>Turn on a provider to add its models.</div>
       )}
-      <div className={styles.label}>Reasoning effort</div>
-      <div className={styles.hint}>
-        Applied to the models of Anthropic and Google, and to the reasoning models of OpenAI (o-series, gpt-5.x,
-        gpt-6.x), DeepSeek and Qwen. A provider gets the nearest effort that the model has; an OpenAI-compatible
-        endpoint of your own gets your choice as it is and may refuse it.
-      </div>
-      <Select
-        options={REASONING_EFFORT_OPTIONS}
-        value={preferencesStore.openAIReasoningEffort}
-        onChange={(option: SelectOption<string> | null) =>
-          (preferencesStore.openAIReasoningEffort = option?.value ?? "")
-        }
-        themeName="lens"
-      />
 
       <HorizontalLine />
 

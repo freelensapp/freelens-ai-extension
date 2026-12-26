@@ -4,14 +4,15 @@
 // heuristic, Responses options) can be unit-tested without the MobX store or a
 // real client.
 
-import { DEFAULT_OPENAI_BASE_URL, REASONING_EFFORTS } from "../../common/provider/ai-models";
 import {
   acceptsReasoningEffort,
   isOpenAIModel,
   isReasoningModel,
-  requiresResponsesApi,
+  type OpenAIModelApi,
+  openAIModelApi,
   supportsTemperature,
-} from "./model-capabilities";
+} from "../../common/provider/model-capabilities";
+import { toReasoningEffort } from "../../common/provider/reasoning-effort";
 
 import type { JSONObject, LanguageModelV4CallOptions } from "@ai-sdk/provider";
 
@@ -19,12 +20,6 @@ import type { JSONObject, LanguageModelV4CallOptions } from "@ai-sdk/provider";
 // are read under this name, and every key of them that is not one of its own
 // options goes into the request body as it is.
 export const COMPATIBLE_PROVIDER_NAME = "openaiCompatible";
-
-// - `responses`: `@ai-sdk/openai`, Responses API, for the OpenAI API itself, and
-//   for the models that take tools only there.
-// - `compatible`: `@ai-sdk/openai-compatible`, Chat Completions, for any other
-//   base URL (LiteLLM, vLLM, Ollama, DeepSeek).
-export type OpenAIModelApi = "responses" | "compatible";
 
 type Reasoning = LanguageModelV4CallOptions["reasoning"];
 
@@ -49,21 +44,12 @@ export interface OpenAIModelOptions {
   providerOptions: Record<string, JSONObject>;
 }
 
-const normalizeBaseUrl = (baseUrl: string) => baseUrl.trim().replace(/\/+$/, "");
-
-export const isOpenAIBaseUrl = (baseUrl: string): boolean =>
-  normalizeBaseUrl(baseUrl) === normalizeBaseUrl(DEFAULT_OPENAI_BASE_URL);
-
 export const buildOpenAIModelOptions = ({
   modelName,
   baseUrl,
   reasoningEffort,
   disableThinking,
 }: OpenAIModelOptionsInput): OpenAIModelOptions => {
-  // The OpenAI API gets every model through Responses: on Chat Completions the
-  // AI SDK turns the reasoning of GPT-5.4 and later off as soon as there are tools,
-  // whatever effort is asked for. Another base URL gets there only the models that
-  // take their tools nowhere else: a gateway such as LiteLLM serves Responses too.
   // The conversation is kept in the extension's store and re-sent with every
   // request, as on Chat Completions, so nothing is stored by OpenAI
   // (`store: false`, which also keeps item ids out of the request), and the
@@ -71,7 +57,7 @@ export const buildOpenAIModelOptions = ({
   // that does not reason refuses to include. Function tools are sent non-strict,
   // the AI SDK's default for a tool without `strict`, and keep their optional
   // arguments.
-  const api: OpenAIModelApi = requiresResponsesApi(modelName) || isOpenAIBaseUrl(baseUrl) ? "responses" : "compatible";
+  const api = openAIModelApi(modelName, baseUrl);
 
   const options: JSONObject = {};
   if (api === "responses") {
@@ -95,7 +81,7 @@ export const buildOpenAIModelOptions = ({
     }
   }
   if (!reasoning && acceptsReasoningEffort(modelName)) {
-    reasoning = REASONING_EFFORTS.find((effort) => effort === reasoningEffort);
+    reasoning = toReasoningEffort(reasoningEffort);
   }
 
   return {

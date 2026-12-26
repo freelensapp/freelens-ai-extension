@@ -34,6 +34,7 @@
   border: 1px solid var(--borderColor);
   border-radius: 12px;
   background: var(--mainBackground);
+  container-type: inline-size;
 }
 
 .text {
@@ -80,6 +81,15 @@
   // In a narrow window a long model name gives way, not the controls around it.
   > .badge {
     flex: 0 1 auto;
+  }
+
+  > .effort {
+    flex: none;
+
+    // No room for it next to the other controls; the "/" menu has the effort too.
+    @container (max-width: 33rem) {
+      display: none;
+    }
   }
 }
 

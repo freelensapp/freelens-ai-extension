@@ -4,13 +4,13 @@
 
 import { Main } from "@freelensapp/extensions";
 import { AIProviders, PROVIDERS, providerBaseUrl } from "../../common/provider/ai-models";
+import { isChatModel } from "../../common/provider/model-capabilities";
 import {
   DISCOVER_MODELS_CHANNEL,
   type DiscoverModelsAnswer,
   type DiscoverModelsRequest,
 } from "../../common/provider/model-discovery";
 import { type KeyCredentials, resolveApiKey } from "./api-keys";
-import { isChatModel } from "./model-capabilities";
 
 import type { PreferencesStore } from "../../common/store";
 

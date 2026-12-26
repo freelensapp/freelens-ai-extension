@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_OPENAI_BASE_URL } from "../../common/provider/ai-models";
-import { buildOpenAIModelOptions, COMPATIBLE_PROVIDER_NAME, isOpenAIBaseUrl } from "./openai-fields";
+import { AIProviders, DEFAULT_OPENAI_BASE_URL } from "../../common/provider/ai-models";
+import { isThinkingDisabled, takesReasoningEffort } from "../../common/provider/reasoning-effort";
+import { buildOpenAIModelOptions, COMPATIBLE_PROVIDER_NAME } from "./openai-fields";
 
 const GATEWAY = "https://gateway.example.com/v1";
 
@@ -89,12 +90,25 @@ describe("buildOpenAIModelOptions", () => {
       }),
     ).toMatchObject({ reasoning: "low", providerOptions: { openai: { store: false } } });
   });
-});
 
-describe("isOpenAIBaseUrl", () => {
-  it("matches the OpenAI API with or without a trailing slash, and nothing else", () => {
-    expect(isOpenAIBaseUrl(DEFAULT_OPENAI_BASE_URL)).toBe(true);
-    expect(isOpenAIBaseUrl(` ${DEFAULT_OPENAI_BASE_URL}/ `)).toBe(true);
-    expect(isOpenAIBaseUrl(GATEWAY)).toBe(false);
-  });
+  // The chat tells the user what it finds there.
+  it.each(["gpt-4.1", "gpt-5.5", "gpt-6-luna", "deepseek-v4-pro", "qwen3:8b", "llama3.2:3b"])(
+    "sends %s the effort that the chat shows",
+    (name) => {
+      const model = { provider: AIProviders.OPEN_AI, name };
+      for (const baseUrl of [DEFAULT_OPENAI_BASE_URL, GATEWAY]) {
+        for (const disableThinking of [false, true]) {
+          const preferences = { openAIBaseUrl: baseUrl, anthropicBaseUrl: "", googleBaseUrl: "", disableThinking };
+          const shown = isThinkingDisabled(preferences, model)
+            ? "none"
+            : takesReasoningEffort(model)
+              ? "high"
+              : undefined;
+          expect(
+            buildOpenAIModelOptions({ modelName: name, baseUrl, reasoningEffort: "high", disableThinking }).reasoning,
+          ).toBe(shown);
+        }
+      }
+    },
+  );
 });

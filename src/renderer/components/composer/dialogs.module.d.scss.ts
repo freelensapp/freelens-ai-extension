@@ -4,8 +4,9 @@ declare const classNames: {
   readonly tool: "tool";
   readonly toolName: "toolName";
   readonly toolDescription: "toolDescription";
-  readonly model: "model";
-  readonly modelName: "modelName";
+  readonly option: "option";
+  readonly optionText: "optionText";
+  readonly optionDescription: "optionDescription";
   readonly check: "check";
   readonly noCheck: "noCheck";
   readonly link: "link";

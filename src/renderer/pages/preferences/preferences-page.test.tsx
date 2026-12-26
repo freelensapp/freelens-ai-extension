@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_BASE_PROMPT } from "../../../common/agent/base-prompt";
 import { AIProviders } from "../../../common/provider/ai-models";
@@ -30,9 +30,6 @@ const addByName = (name: string) => {
   fireEvent.change(screen.getByRole("combobox", { name: "Model to add" }), { target: { value: name } });
   fireEvent.click(screen.getByRole("button", { name: `Add "${name.trim()}"` }));
 };
-
-// The Select stand-ins in the order of the page: a new model, then the reasoning effort.
-const selects = () => screen.getAllByTestId("select");
 
 // The stand-in of the Switch passes its label on as an attribute.
 const switchOf = (label: string) =>
@@ -129,16 +126,6 @@ describe("PreferencesPage", () => {
     // The stored value does not change this time.
     edit(" ");
     expect(editor().value).toBe(DEFAULT_BASE_PROMPT);
-  });
-
-  it("sets the reasoning effort from the option picked, and back to the default when cleared", () => {
-    render(<PreferencesPage extension={extension} />);
-
-    fireEvent.click(within(selects()[1]).getByRole("button", { name: "High" }));
-    expect(store().openAIReasoningEffort).toBe("high");
-
-    fireEvent.click(within(selects()[1]).getByRole("button", { name: "Clear" }));
-    expect(store().openAIReasoningEffort).toBe("");
   });
 
   it("adds and removes the models of the provider that is turned on, and selects the first one", () => {

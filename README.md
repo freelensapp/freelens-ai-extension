@@ -182,8 +182,8 @@ other providers.
   `/v1/responses` too.
 - DeepSeek models work also behind a server that does not parse their tool calls:
   the extension finds the calls in the text.
-- **Reasoning effort** is sent as you chose it, and a gateway may refuse the highest
-  ones.
+- The **effort** that you choose in the chat is sent as it is, and a gateway may refuse
+  the highest levels.
 
 ### API keys
 
@@ -258,6 +258,10 @@ Auto and YOLO are not remembered after a restart of Freelens.
 - **Stop** ends an answer at any time. The agent remembers what it had already done.
 - "/" lists the actions of the chat, such as changing the model, listing the tools,
   and compacting or clearing the conversation.
+- The badges next to the prompt show the model and its effort, that is how much it thinks
+  before it answers. Click one to change it, also in the middle of a conversation. The
+  effort is for the models of Anthropic and Google, and for the reasoning models of
+  OpenAI, DeepSeek and Qwen; any other model has no such badge.
 - The first ring next to the prompt shows how full the context of the model is. Click
   it to see what fills it, from the definitions of the tools to the largest results,
   and to compact the conversation.
@@ -271,8 +275,6 @@ Auto and YOLO are not remembered after a restart of Freelens.
 
 Besides the providers and their models, you can set:
 
-- **Reasoning effort**, for the models of Anthropic and Google, and for the reasoning
-  models of OpenAI, DeepSeek and Qwen;
 - **Context size** and **Disable thinking mode**, for
   [local models](#the-context-of-a-local-model);
 - **Your ready questions**, next to the built-in ones;

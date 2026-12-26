@@ -66,7 +66,3 @@ export const providerBaseUrl = (
   const { baseUrlPreference, defaultBaseUrl } = PROVIDERS[provider];
   return preferences[baseUrlPreference].trim() || defaultBaseUrl;
 };
-
-// The reasoning efforts the preferences offer, values of the `reasoning` setting
-// of the AI SDK, which each of its providers translates for its models.
-export const REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;

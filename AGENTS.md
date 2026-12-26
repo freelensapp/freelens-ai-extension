@@ -1091,6 +1091,16 @@ store; there is no hardcoded model enum. What `PreferencesStore` needs lives in
   is named there, not even as an example of the preferences: it would be out of date
   soon. The list is empty until the user adds a model, and stays empty when the last
   one is removed.
+- `model-capabilities.ts` — name heuristics (regex) deciding model behavior.
+  Add new model families here rather than hardcoding ids. The reasoning models
+  of OpenAI (`o<n>`, `gpt-5.x`, `gpt-6.x`) and Claude refuse a `temperature`;
+  the former, DeepSeek and Qwen take a reasoning effort. `requiresResponsesApi` names the models that take tools only
+  through the Responses API: GPT-6, `gpt-5.6`, `gpt-5.x-pro` and `codex`.
+- `reasoning-effort.ts` — which effort the selected model gets: `takesReasoningEffort`,
+  and `isThinkingDisabled` for "Disable thinking mode", which goes first. The chat shows it
+  and main sends it, so a rule of only one of them would make the badge lie. The effort is
+  one for all clusters and providers, as the selected model is, and only the chat changes it.
+  It is saved as `openAIReasoningEffort`, the name in the files of earlier versions.
 - `model-list.ts` — pure helpers for the editable list (trim, dedupe, remove). A
   model is its provider and its name, as a gateway can have the name of a model of
   Anthropic: compare with `isSameModel` and key a map with `modelKey`. No host/MobX
@@ -1115,11 +1125,6 @@ The chat models run in main, with the agents (see "Agents and the Bridge"), so
 main never gives the API key out and the renderer never talks to the model
 endpoint. The rest is in `src/main/provider/`:
 
-- `model-capabilities.ts` — name heuristics (regex) deciding model behavior.
-  Add new model families here rather than hardcoding ids. The reasoning models
-  of OpenAI (`o<n>`, `gpt-5.x`, `gpt-6.x`) and Claude refuse a `temperature`;
-  the former, DeepSeek and Qwen take a reasoning effort. `requiresResponsesApi` names the models that take tools only
-  through the Responses API: GPT-6, `gpt-5.6`, `gpt-5.x-pro` and `codex`.
 - `openai-fields.ts` — pure `buildOpenAIModelOptions` builder, unit-tested in
   isolation: which API serves the model, and its default call settings. The
   OpenAI API gets every model, and any base URL one of `requiresResponsesApi`,

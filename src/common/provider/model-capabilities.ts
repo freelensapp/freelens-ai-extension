@@ -2,6 +2,8 @@
 // a hardcoded enum, so adding a new model needs no code changes. Extend the
 // pattern table below when a new family needs different handling.
 
+import { DEFAULT_OPENAI_BASE_URL } from "./ai-models";
+
 // OpenAI reasoning models (o-series, gpt-5.x, gpt-6.x).
 const REASONING_MODEL_PATTERNS: RegExp[] = [/(^|\/)o\d/i, /gpt-5/i, /gpt-6/i];
 
@@ -41,6 +43,24 @@ const RESPONSES_API_MODEL_PATTERNS: RegExp[] = [/gpt-6/i, /gpt-5\.6/i, /gpt-5\.\
 
 export const requiresResponsesApi = (modelName: string): boolean =>
   RESPONSES_API_MODEL_PATTERNS.some((pattern) => pattern.test(modelName));
+
+// - `responses`: `@ai-sdk/openai`, Responses API, for the OpenAI API itself, and
+//   for the models that take tools only there.
+// - `compatible`: `@ai-sdk/openai-compatible`, Chat Completions, for any other
+//   base URL (LiteLLM, vLLM, Ollama, DeepSeek).
+export type OpenAIModelApi = "responses" | "compatible";
+
+const normalizeBaseUrl = (baseUrl: string) => baseUrl.trim().replace(/\/+$/, "");
+
+export const isOpenAIBaseUrl = (baseUrl: string): boolean =>
+  normalizeBaseUrl(baseUrl) === normalizeBaseUrl(DEFAULT_OPENAI_BASE_URL);
+
+// The OpenAI API gets every model through Responses: on Chat Completions the
+// AI SDK turns the reasoning of GPT-5.4 and later off as soon as there are tools,
+// whatever effort is asked for. Another base URL gets there only the models that
+// take their tools nowhere else: a gateway such as LiteLLM serves Responses too.
+export const openAIModelApi = (modelName: string, baseUrl: string): OpenAIModelApi =>
+  requiresResponsesApi(modelName) || isOpenAIBaseUrl(baseUrl) ? "responses" : "compatible";
 
 // What the list of a provider has next to its chat models: embeddings, images, audio,
 // video, moderation, models of the old completions API, and agents that take only the

@@ -5,10 +5,10 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { Main } from "@freelensapp/extensions";
 import { defaultSettingsMiddleware, type LanguageModel, type LanguageModelMiddleware, wrapLanguageModel } from "ai";
 import { AIProviders, PROVIDERS, providerBaseUrl } from "../../common/provider/ai-models";
+import { emitsDsmlToolCalls } from "../../common/provider/model-capabilities";
 import { PreferencesStore } from "../../common/store";
 import { type KeyCredentials, resolveApiKey } from "./api-keys";
 import { dsmlToolCallMiddleware } from "./dsml-middleware";
-import { emitsDsmlToolCalls } from "./model-capabilities";
 import { anthropicToolCallIdMiddleware, buildAnthropicModelOptions, buildGoogleModelOptions } from "./native-options";
 import { buildOpenAIModelOptions, COMPATIBLE_PROVIDER_NAME } from "./openai-fields";
 
