@@ -1342,7 +1342,7 @@ a wrong method `405`, and a failure before a stream starts `500` with
 | Route                     | Request                                             | Answer                                          |
 | ------------------------- | --------------------------------------------------- | ----------------------------------------------- |
 | `POST /agent/run`         | `{ clusterId, conversationId, input, namespaces? }` | SSE of run events                               |
-| `POST /agent/explain`     | `{ clusterId, text }`                               | SSE of `text` events                            |
+| `POST /agent/explain`     | `{ clusterId, conversationId, text }`               | SSE of `text`, `usage` and `context` events     |
 | `POST /agent/compact`     | `{ clusterId, conversationId, dropOnFailure }`      | `{ contextTokens }`                             |
 | `POST /agent/clear`       | `{ clusterId, conversationId }`                     | `{}`                                            |
 | `GET /agent/tools`        | `?clusterId=`                                       | `{ tools: [{ name, description }] }`            |
@@ -1378,6 +1378,13 @@ The `input` of a run is `{ kind: "message", text }`, a prompt, or
   bridge closed before the run ended (see "Lifecycle"); `code`, one of
   `BridgeErrorCode`, marks an error the renderer acts on, and main sets it
   with a `BridgeRequestError` (`src/main/bridge/bridge-error.ts`).
+
+"Explain" sends the model the text of the event alone, with a prompt of its own, and
+is a run of the cluster and a turn of the conversation all the same: the text and the
+explanation are stored, so that a "Fix it" after it has something to refer to. Its
+`context` event has `addedTokens`, as no request with the conversation has been
+measured. One picked while a run is in progress or an approval waits starts after that,
+since storing a turn denies the approval.
 
 A pending approval is an approval request of the stored conversation without
 a response (`findPendingApprovals`), so it survives a restart. An answer that

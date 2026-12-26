@@ -7,7 +7,7 @@ const END_DISTANCE = 80;
 
 export const useChatHook = () => {
   const { sendMessageToAgent } = useChatService();
-  const { chatMessages, isLoading, takeExplainEvent } = useApplicationStatusStore();
+  const { chatMessages, isLoading, pendingApproval, takeExplainEvent } = useApplicationStatusStore();
   const transcriptRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const lastScrollTop = useRef(0);
@@ -53,14 +53,14 @@ export const useChatHook = () => {
     setAtEnd(true);
   };
 
-  // "Explain" of an event opens this page; one picked during a run waits for its
-  // end. It is taken from the store, once: StrictMode runs the effect twice.
+  // "Explain" of an event opens this page; one picked during a run, or while an
+  // approval waits, waits for its end. It is taken from the store, once: StrictMode runs the effect twice.
   useEffect(() => {
-    const message = isLoading ? undefined : takeExplainEvent();
+    const message = isLoading || pendingApproval ? undefined : takeExplainEvent();
     if (message) {
       sendMessageToAgent(message);
     }
-  }, [isLoading]);
+  }, [isLoading, pendingApproval]);
 
   return { transcriptRef, contentRef, atEnd, onScroll, jumpToEnd };
 };

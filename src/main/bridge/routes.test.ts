@@ -75,8 +75,9 @@ describe("parseConversationRequest and parseExplainRequest", () => {
       clusterId: "c1",
       conversationId: "t1",
     });
-    expect(parseExplainRequest({ clusterId: "c1", text: "event" })).toEqual({ clusterId: "c1", text: "event" });
-    expect(() => parseExplainRequest({ clusterId: "c1" })).toThrow('The request has no "text".');
+    const explain = { clusterId: "c1", conversationId: "t1", text: "event" };
+    expect(parseExplainRequest(explain)).toEqual(explain);
+    expect(() => parseExplainRequest({ clusterId: "c1", conversationId: "t1" })).toThrow('The request has no "text".');
   });
 });
 

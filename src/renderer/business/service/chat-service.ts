@@ -145,7 +145,11 @@ const useChatService = () => {
     try {
       const events = streamFromBridge<ExplainEvent>(
         BridgeRoute.explain,
-        { clusterId: applicationStatusStore.clusterId, text: lastMessage.text },
+        {
+          clusterId: applicationStatusStore.clusterId,
+          conversationId: applicationStatusStore.conversationId,
+          text: lastMessage.text,
+        },
         signal,
       );
       for await (const event of events) {
@@ -154,6 +158,10 @@ const useChatService = () => {
         }
         if (event.type === "text") {
           applicationStatusStore.updateLastMessage(event.text);
+        } else if (event.type === "usage") {
+          applicationStatusStore.addTokenUsage(event.tokenUsage);
+        } else if (event.type === "context") {
+          applicationStatusStore.setLastInputTokens(applicationStatusStore.lastInputTokens + event.addedTokens);
         } else if (event.type === "error") {
           throw new Error(event.error.message);
         } else if (event.type === "cancelled") {

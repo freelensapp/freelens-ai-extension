@@ -13,6 +13,7 @@ import {
   textParts,
   toolCallPart,
 } from "../../../test/mock-language-model";
+import { AIProviders } from "../../common/provider/ai-models";
 import { AgentStateStore, PreferencesStore } from "../../common/store";
 import { McpClients } from "../mcp/mcp-clients";
 import { AgentRuntime } from "./agent-runtime";
@@ -434,6 +435,71 @@ describe("AgentRuntime", () => {
       await expect(runtime.compact({ ...compactRequest, dropOnFailure: true }, AbortSignal.abort())).rejects.toThrow();
 
       expect(conversation("cluster-a::freelens")).toEqual(LISTED);
+    });
+  });
+
+  describe("explain", () => {
+    const explain = (runtime: AgentRuntime, signal = new AbortController().signal) =>
+      runtime.explain({ clusterId: "cluster-a", conversationId: "t1", text: "BackOff" }, signal);
+
+    beforeEach(() => {
+      preferences().models = [{ provider: AIProviders.OPEN_AI, name: "gpt-5.5" }];
+      preferences().savedKeys = [AIProviders.OPEN_AI];
+    });
+
+    it("keeps the explanation, without its prompt, for the next prompt", async () => {
+      const prompts: string[] = [];
+      const runtime = createRuntime(
+        undefined,
+        scriptedModel((prompt) => {
+          prompts.push(prompt.map(messageText).join("|"));
+          return [...textParts(prompts.length === 1 ? "The image is missing." : "Fixed."), finishPart("stop")];
+        }),
+      );
+
+      const events = await collect(explain(runtime));
+      await collect(runtime.run(request("cluster-a", "Fix it"), new AbortController().signal));
+
+      expect(events).toContainEqual({ type: "context", addedTokens: 8 });
+      expect(events).toContainEqual(expect.objectContaining({ type: "usage" }));
+      expect(prompts[1]).toContain("BackOff|The image is missing.|Fix it");
+      expect(conversation("cluster-a::freelens").slice(0, 2)).toEqual([
+        { role: "user", content: "BackOff" },
+        { role: "assistant", content: "The image is missing." },
+      ]);
+    });
+
+    it("keeps nothing of an explanation that fails", async () => {
+      const failing = new MockLanguageModelV4({
+        doStream: async () => {
+          throw new Error("down");
+        },
+      });
+
+      await expect(collect(explain(createRuntime(undefined, failing)))).rejects.toThrow("down");
+
+      expect(store().conversations).toEqual({});
+    });
+
+    it("keeps the explanation so far when it is stopped", async () => {
+      const controller = new AbortController();
+      const events = explain(
+        createRuntime(
+          undefined,
+          endlessModel(() => undefined),
+        ),
+        controller.signal,
+      );
+      await events.next();
+      const ended = collect(events).catch((error: unknown) => error);
+
+      controller.abort();
+      await ended;
+
+      expect(conversation("cluster-a::freelens")).toEqual([
+        { role: "user", content: "BackOff" },
+        { role: "assistant", content: "It starts" },
+      ]);
     });
   });
 
