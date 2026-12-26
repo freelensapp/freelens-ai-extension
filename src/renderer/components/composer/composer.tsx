@@ -1,6 +1,6 @@
 import { Renderer } from "@freelensapp/extensions";
 import { observer } from "mobx-react";
-import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BUILTIN_PROMPT_SHORTCUTS, parsePromptShortcuts } from "../../../common/chat/prompt-shortcuts";
 import { isAgentConfigured } from "../../../common/provider/chat-readiness";
 import { formatCost } from "../../../common/provider/model-pricing";
@@ -9,6 +9,7 @@ import { PreferencesStore } from "../../../common/store";
 import { getTextMessage } from "../../business/objects/message-object-provider";
 import useChatService from "../../business/service/chat-service";
 import { useApplicationStatusStore } from "../../context/application-context";
+import { pendingPrompt } from "../ask-dialog/ask-state";
 import { type ChatCommand, CommandMenu, matchCommands, SlashMenu } from "../command-menu";
 import { Donut } from "../donut";
 import styles from "./composer.module.scss";
@@ -102,6 +103,20 @@ export const Composer = observer(() => {
     const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight) || 20;
     element.style.height = `${Math.min(element.scrollHeight, lineHeight * MAX_LINES)}px`;
   }, [text]);
+
+  // The prompt of the "Ask AI" dialog, which opens this page. It is not sent into a run or
+  // an approval, which it would end, nor without a model to answer it.
+  const askedPrompt = pendingPrompt.value;
+  useEffect(() => {
+    // Taken once: StrictMode runs the effect twice.
+    const prompt = pendingPrompt.take();
+    if (!prompt) return;
+    if (busy || !agentConfigured) {
+      changeText(text.trim() ? `${text}\n\n${prompt}` : prompt);
+    } else {
+      sendMessageToAgent(getTextMessage(prompt, true));
+    }
+  }, [askedPrompt]);
 
   const send = () => {
     const prompt = text.trim();

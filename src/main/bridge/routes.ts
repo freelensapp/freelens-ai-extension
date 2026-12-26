@@ -7,7 +7,6 @@ import type {
   ContextResponse,
   ContextSizeResponse,
   ConversationRequest,
-  ExplainRequest,
   ModelPricingResponse,
   NamespaceView,
   ToolsResponse,
@@ -76,10 +75,6 @@ export const parseAgentRunRequest = (body: unknown): AgentRunRequest => {
   };
 };
 
-export const parseExplainRequest = (body: unknown): ExplainRequest => {
-  return { ...parseConversationRequest(body), text: requireString(requireRecord(body), "text") };
-};
-
 const requireQuery = (query: URLSearchParams, key: string): string => {
   const value = query.get(key);
   if (!value) {
@@ -107,11 +102,6 @@ export const createBridgeRoutes = ({
     method: "POST",
     kind: "stream",
     handle: ({ body, signal }) => runtime.run(parseAgentRunRequest(body), signal),
-  },
-  [BridgeRoute.explain]: {
-    method: "POST",
-    kind: "stream",
-    handle: ({ body, signal }) => runtime.explain(parseExplainRequest(body), signal),
   },
   [BridgeRoute.compact]: {
     method: "POST",

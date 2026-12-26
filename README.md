@@ -212,9 +212,8 @@ file may still hold it.
 ## Use the chat
 
 Open a cluster and click **Freelens AI** in the sidebar. Type a question, or start
-with one of the ready ones above the prompt, such as "Why are pods failing?". The
-menu of a warning Event has **Explain**, which opens the chat with an analysis of
-the event. The agent remembers it, so you can go on with "Fix it".
+with one of the ready ones above the prompt, such as "Why are pods failing?". To ask about
+one object, use [**Ask AI**](#ask-about-an-object) in its menu.
 
 ### What the agent can do
 
@@ -229,6 +228,26 @@ the event. The agent remembers it, so you can go on with "Fix it".
 - **kubectl and helm**, for what the other tools do not cover, such as Helm releases.
 - **Freelens itself**: the agent knows the namespaces you selected, the version of
   Freelens and its enabled extensions.
+
+### Ask about an object
+
+**Ask AI** in the menu of an object, or its icon in the toolbar of the details, opens a
+dialog that puts the prompt together:
+
+- **Suggested questions** for that kind of object, such as "Why is it crashing?". You can
+  edit the question or type your own.
+- **Context to read**: what the agent looks at first, such as the manifest, the events or
+  the pod logs.
+- **Time range** of the events, logs and rollouts.
+- **Preview prompt** shows the prompt as it will be sent.
+
+The agent reads all that with its own tools, so it asks for your approval as usual. While
+it is still answering in the chat, the prompt waits in the prompt field for you to send it.
+
+The entry is there for Events, the built-in kinds of Kubernetes and the custom resources of
+many projects, such as Flux, Argo CD, cert-manager, Istio, Gateway API, External Secrets,
+Kyverno and the Prometheus Operator. Secrets have none, as the agent reads them without their
+values. For any other object, ask in the chat.
 
 ### Approvals
 
@@ -490,7 +509,7 @@ kind cluster and set the API key, the base URL and the model in the
 extension's preferences. Without Freelens dev or the cluster the tests are
 skipped.
 
-Two prompts, one in the chat and one from "Explain", are sent to a model
+Two prompts, one in the chat and one from the dialog of "Ask AI", are sent to a model
 endpoint given by three variables, in the environment or in a `.env` file of
 the repository:
 

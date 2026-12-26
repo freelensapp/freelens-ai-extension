@@ -21,7 +21,6 @@ import { agentInstructions } from "../provider/agent-rules-provider";
 import useLog from "../utils/logger";
 import { pendingApprovalEvent, runAgent } from "./agent-service";
 import { type AgentKind, buildFreelensAgent, buildMcpAgent, type ChatAgent } from "./agents";
-import { useAiAnalysisService } from "./ai-analysis-service";
 import { contextFitMiddleware, fitToContext } from "./context-fit";
 import { conversationUsage, toolDefinitionTokens } from "./context-usage";
 import {
@@ -44,7 +43,6 @@ import type {
   CompactResponse,
   ContextResponse,
   ConversationRequest,
-  ExplainRequest,
   NamespaceView,
   ToolDescription,
 } from "../../common/bridge/protocol";
@@ -59,8 +57,8 @@ export class AgentRuntime {
   private readonly disposers: (() => void)[];
   // The kubectl and helm that the tools of all runs have started.
   private readonly processes = new ProcessRegistry();
-  // The run of each cluster, "Explain" included. A run stores its conversation when it is stopped,
-  // so whatever replaces the conversation next stops the run and waits for it.
+  // The run of each cluster. A run stores its conversation when it is stopped, so whatever
+  // replaces the conversation next stops the run and waits for it.
   private readonly runs = new Map<string, { controller: AbortController; ended: Promise<void> }>();
 
   constructor(
@@ -170,10 +168,6 @@ export class AgentRuntime {
     return this.asOnlyRun(request.clusterId, requestSignal, (signal) => this.runConversation(request, signal));
   }
 
-  explain(request: ExplainRequest, requestSignal: AbortSignal) {
-    return this.asOnlyRun(request.clusterId, requestSignal, (signal) => this.explainInConversation(request, signal));
-  }
-
   private async *asOnlyRun<T>(
     clusterId: string,
     requestSignal: AbortSignal,
@@ -249,41 +243,6 @@ export class AgentRuntime {
         throw error;
       }
       this.log.error("Error while running the agent: ", error);
-      throw this.describeError(error);
-    }
-  }
-
-  // The model gets the text alone, without the conversation. The explanation is a turn
-  // of the conversation all the same, so that the next prompt can refer to it.
-  private async *explainInConversation({ clusterId, conversationId, text }: ExplainRequest, signal: AbortSignal) {
-    const kind = this.activeKind;
-    let answer = "";
-    const remember = (): number => {
-      const stored = this.loadConversation(clusterId, kind, conversationId);
-      const messages = trimHistory([...closeUnfinishedCalls(stored), { role: "user", content: text }]);
-      messages.push({ role: "assistant", content: answer });
-      this.saveConversation(clusterId, kind, conversationId, messages);
-      return approximateConversationTokens(messages) - approximateConversationTokens(stored);
-    };
-    try {
-      for await (const event of useAiAnalysisService(this.getModel).analyze(text, signal)) {
-        if (event.type === "text") {
-          answer += event.text;
-        }
-        yield event;
-      }
-      if (answer) {
-        yield { type: "context" as const, addedTokens: remember() };
-      }
-    } catch (error) {
-      if (signal.aborted) {
-        if (answer) {
-          remember();
-        }
-        this.log.info("The AI analysis was stopped");
-        throw error;
-      }
-      this.log.error("Error in AI analysis: ", error);
       throw this.describeError(error);
     }
   }

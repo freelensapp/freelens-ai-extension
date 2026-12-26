@@ -3,7 +3,6 @@ import { makeObservable, observable, toJS } from "mobx";
 import { AIProviders, type CustomModel, PROVIDERS } from "../provider/ai-models";
 
 import type { PermissionMode } from "../agent/permission-mode";
-import type { MessageObject } from "../objects/message-object";
 
 const DEFAULT_OPENAI_BASE_URL = PROVIDERS[AIProviders.OPEN_AI].defaultBaseUrl;
 const DEFAULT_ANTHROPIC_BASE_URL = PROVIDERS[AIProviders.ANTHROPIC].defaultBaseUrl;
@@ -115,8 +114,6 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
   // Whether the built-in ones stay after the first message of a chat.
   keepBuiltinShortcuts: boolean = true;
 
-  // Not persistent
-  explainEvent: MessageObject = {} as MessageObject;
   // Not persistent: the permission mode of the chat of this frame while it is one
   // that a restart does not keep. The others are in ChatSessionStore.
   temporaryMode: PermissionMode | null = null;
@@ -194,7 +191,6 @@ export class PreferencesStore extends Common.Store.ExtensionStore<PreferencesMod
       sessionCostLimit: observable,
       promptShortcuts: observable,
       keepBuiltinShortcuts: observable,
-      explainEvent: observable,
       temporaryMode: observable,
     });
   }

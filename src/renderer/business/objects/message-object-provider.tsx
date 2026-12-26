@@ -38,15 +38,6 @@ export function getNoticeMessage(message: string): MessageObject {
   };
 }
 
-export function getExplainMessage(message: string): MessageObject {
-  return {
-    messageId: generateUuid(),
-    type: MessageType.EXPLAIN,
-    text: message,
-    sent: true,
-  };
-}
-
 export function getToolMessage(toolCall: ToolCallView): MessageObject {
   return {
     messageId: generateUuid(),

@@ -9,7 +9,7 @@ This file provides guidance to coding agents when working with code in this repo
 Freelens AI (`@freelensapp/ai-extension`) is an extension of the Freelens v2
 extension API that adds an AI chat to every cluster: an agent on the Vercel
 AI SDK that reads and, with the user's approval, changes Kubernetes resources, an MCP agent
-for the user's MCP servers, an "Explain" item on warning Events, and a
+for the user's MCP servers, an "Ask AI" item in the menu of the objects, and a
 preferences page for the model, its key and the agents. It is built on the
 patterns of freelensapp/freelens-example-extension, the template of the
 Freelens extension docs.
@@ -136,7 +136,7 @@ pnpm clean:all            # Clean everything (dist, dts, node_modules, tgz)
 ```text
 src/
   main/index.ts                  # Extension entry point (main process, ESM): stores, bridge lifecycle
-  main/agents/                   # AI SDK agents, approvals, stored conversations, compaction, Explain, AgentRuntime
+  main/agents/                   # AI SDK agents, approvals, stored conversations, compaction, AgentRuntime
   main/agents/tools/             # Adapter of the tools of @freelensapp/agent-tools, what needs an approval and how it is shown
   main/bridge/                   # Local HTTP/SSE bridge server and its routes
   main/mcp/                      # MCP servers of the preferences, one client per cluster
@@ -154,7 +154,7 @@ src/
   common/bridge/                 # Bridge protocol (routes, bodies, events) and the SSE codec
   common/store/                  # ExtensionStores shared by both processes
   common/provider/, service/     # Pure model, pricing, token and compaction helpers
-  common/chat/                   # The ready questions of the prompt field
+  common/chat/                   # The ready questions of the prompt field; the questions and the prompt of "Ask AI"
   common/agent/, objects/        # Namespaces of the stored conversations, permission modes, the default base prompt; the chat message objects
   common/utils/                  # Logger factory, redaction, ids
 test/                            # Test stub of @freelensapp/extensions and test support
@@ -169,19 +169,33 @@ Build output goes to `dist/`: `dist/main.js`, `dist/renderer.js` and
 
 The extension presents no custom resource and has no `KubeObject` model of its
 own: the agents reach every kind by path from main (see "The
-Kubernetes tools"), and the views use the host's `KubeEvent` only. So
+Kubernetes tools"), and the views use the host's models only. So
 `customResources` of the renderer extension is not set.
 
 ## Renderer Components
 
 - **Registrations.** `src/renderer/index.tsx` registers the chat page
-  (`clusterPages`), its sidebar entry (`clusterPageMenus`), the "Explain" item
-  of the Event menu (`kubeObjectMenuItems`) and the preferences
-  (`appPreferences`). The "Explain" item is built with
-  `Renderer.K8sApi.menuItemFor(Renderer.K8sApi.KubeEvent, { MenuItem })`, and
-  its props extend `Common.Types.KubeObjectMenuItemProps<KubeEvent>`. The page
+  (`clusterPages`), its sidebar entry (`clusterPageMenus`), the "Ask AI" items
+  of the menus of objects (`kubeObjectMenuItems`) with their dialog
+  (`clusterFrameComponents`), and the preferences (`appPreferences`). The page
   id is `MAIN_PAGE_ID` of `src/renderer/navigation/pages.ts`, used wherever the
   page is named.
+- **"Ask AI"** (`components/menu-entry/`, `components/ask-dialog/`, `common/chat/ask.ts`).
+  The items are made with `Renderer.K8sApi.menuItemFor` from the host's model classes of
+  `built-in-kinds.ts`, and for custom resources, of which the host has no class, from the list
+  `custom-resources.ts`. The host shows an item only for a kind and an API version that are
+  registered, and nothing reports one that is missing; freelensapp/freelens#3467 asks for an
+  item of any custom resource. `menuItemFor` takes one API version from the class, which is not
+  always the one the host reads, so `built-in-kinds.ts` has the versions of such a kind.
+  Kinds are not unique across API groups, so `ask.ts` takes an object for a built-in kind only
+  when its group has no dot or is one of `KUBERNETES_GROUPS`: a built-in kind added to the menu
+  needs its group there. `Secret` has no item, as the agent reads its manifest without the values.
+  The prompt names what the agent is to read and has no data of the cluster, but the message of
+  an event: the reads go through the tools, and so through the approvals.
+  The dialog is a component of the cluster frame, since the item is gone with its menu, and
+  `ask-state.ts` hands the prompt to the prompt field. That sends it, or keeps it as the text
+  while a run is in progress, an approval waits or no model is set up: sent then, it would
+  stop the run or deny the approval.
 - **Error boundaries are the host's.** Freelens renders every component the
   extension registers inside an error boundary of its own (contract C6 of
   `api.md`), so the extension wraps none. An error a component throws while
@@ -239,7 +253,7 @@ Kubernetes tools"), and the views use the host's `KubeEvent` only. So
   It outlives the chat page: a run goes on while the user is on another page, and
   the page finds the answer, and Stop, when it opens again. The store gets a copy.
 - **The transcript** follows an answer only while the user has not scrolled up. A
-  message of the user's own, a prompt or "Explain", goes to the end in any case, or an
+  message of the user's own goes to the end in any case, or an
   approval that comes next would wait out of sight.
 - **The prompt field** (`components/composer/`). An action of the chat is an entry of
   its `commands`, which are in the "/" menu and are slash commands too. While a
@@ -257,7 +271,8 @@ Kubernetes tools"), and the views use the host's `KubeEvent` only. So
   its result calls `stopToolCalls()`, or the line would show as running again
   during the next run.
 - The approval card, the tool line, the code viewer, the prompt field with its menus,
-  rings and ready questions, and the messages have the look and the
+  rings and ready questions, the dialog and
+  the kinds of "Ask AI", and the messages have the look and the
   wording of those of freelens-for-claude-extension. They are copies, so a change
   of one is made in both repositories.
 - A component's stylesheet is a CSS module next to it, `x.module.scss`, imported as `import styles from "./x.module.scss"` and used as `className={styles.someClass}`; there is no `?inline` import and no `<style>` element. The host's own classes and theme markers are matched with `:global(...)`, for example `:global(body.theme-light) .x` and `.x :global(.Select__single-value)`, since every other class name in a module is scoped.
@@ -813,12 +828,12 @@ either process:
   the agent's tools, which come from main over the bridge and need no model.
   With no API key saved in the preferences, the composer shows "Configure
   agent", which opens the extension's preferences in the root frame from the
-  cluster frame. The row of the event on the Events page lists "Explain" in
+  cluster frame. The row of the event on the Events page lists "Ask AI" in
   its menu.
 - With a model endpoint, the same session sets its base URL, key and model in
   the preferences, selects the model in the composer, clears the chat, and
   sends a prompt that needs the `freelens_resources` tool: the answer has to name
-  `integration-tests`. "Explain" of the event then sends the event's message,
+  `integration-tests`. The dialog of "Ask AI" of the event then sends the event's message,
   and the run has to end with an answer and no error. Each clears the chat
   first, which also clears the conversation of the agents in main.
 - With an endpoint of Anthropic or of Google Gemini, the last tests send the same
@@ -1106,7 +1121,7 @@ store; there is no hardcoded model enum. What `PreferencesStore` needs lives in
   Anthropic: compare with `isSameModel` and key a map with `modelKey`. No host/MobX
   deps so they are unit-tested directly.
 - `chat-readiness.ts` — whether the selected model has a key of its provider,
-  asked by the chat input and by Explain in main. The store has no key, only
+  asked by the chat input. The store has no key, only
   `savedKeys`, the providers with a saved one, and `environmentKeys`, the variable
   that has the key of a provider, which main sets, as the renderer has no
   environment of its own.
@@ -1147,7 +1162,7 @@ endpoint. The rest is in `src/main/provider/`:
 - `model-provider.ts` — `getModel()` resolves the selected model's provider and
   returns an AI SDK `LanguageModel` for the base URL of the preferences, with
   the host's fetch, its call settings applied by `defaultSettingsMiddleware`,
-  so the agents, Explain and compaction send the same request; throws when
+  so the agents and the compaction send the same request; throws when
   no model or no key is configured. The key is read per model, so a changed
   key applies to the next request.
   The SDK counts no tokens locally, and retries a failed request itself
@@ -1180,8 +1195,7 @@ endpoint. The rest is in `src/main/provider/`:
   name typed into the picker is always taken, so a wrong guess there, or an endpoint
   without a list, does not keep a model from being used.
 - `agent-rules*.ts` — the instructions of the Freelens agent, read from the
-  preferences for every run; `prompt-template-provider.ts` — the prompt of
-  Explain.
+  preferences for every run.
 
 ### The base prompt
 
@@ -1224,7 +1238,7 @@ about, whatever the prompt says.
 
 A provider that declines a request for its policy ends the answer with the finish
 reason `content-filter` and no error. `assertNotDeclined` of `describe-error.ts`
-turns it into one, in a run, in Explain and in a compaction, whose empty summary
+turns it into one, in a run and in a compaction, whose empty summary
 would replace the conversation.
 
 ### The API keys
@@ -1350,7 +1364,6 @@ a wrong method `405`, and a failure before a stream starts `500` with
 | Route                     | Request                                             | Answer                                          |
 | ------------------------- | --------------------------------------------------- | ----------------------------------------------- |
 | `POST /agent/run`         | `{ clusterId, conversationId, input, namespaces? }` | SSE of run events                               |
-| `POST /agent/explain`     | `{ clusterId, conversationId, text }`               | SSE of `text`, `usage` and `context` events     |
 | `POST /agent/compact`     | `{ clusterId, conversationId, dropOnFailure }`      | `{ contextTokens }`                             |
 | `POST /agent/clear`       | `{ clusterId, conversationId }`                     | `{}`                                            |
 | `GET /agent/tools`        | `?clusterId=`                                       | `{ tools: [{ name, description }] }`            |
@@ -1386,13 +1399,6 @@ The `input` of a run is `{ kind: "message", text }`, a prompt, or
   bridge closed before the run ended (see "Lifecycle"); `code`, one of
   `BridgeErrorCode`, marks an error the renderer acts on, and main sets it
   with a `BridgeRequestError` (`src/main/bridge/bridge-error.ts`).
-
-"Explain" sends the model the text of the event alone, with a prompt of its own, and
-is a run of the cluster and a turn of the conversation all the same: the text and the
-explanation are stored, so that a "Fix it" after it has something to refer to. Its
-`context` event has `addedTokens`, as no request with the conversation has been
-measured. One picked while a run is in progress or an approval waits starts after that,
-since storing a turn denies the approval.
 
 A pending approval is an approval request of the stored conversation without
 a response (`findPendingApprovals`), so it survives a restart. An answer that
@@ -1561,7 +1567,7 @@ being computed above all. A connection cut in the middle of a chunked body
 would reach the renderer as `net::ERR_INCOMPLETE_CHUNKED_ENCODING` and a
 `TypeError: network error` of the stream.
 
-The renderer takes `cancelled` for an expected end, of a run and of Explain:
+The renderer takes `cancelled` for an expected end of a run:
 `chat-service.ts` adds a note to the transcript (a message with `notice`,
 after which the next answer starts a message of its own) and logs at info
 level. Any other end of a stream without `done`, a network error above all,
@@ -1655,7 +1661,7 @@ MCP writes its snapshots to `.playwright-mcp/`, which is git-ignored.
   ("Kubeconfig syncs of the dev profile" in Freelens's `DEVELOPMENT.md`).
 - **Frames.** Every cluster renders in a cross-origin
   `<clusterId>.renderer.freelens.app` iframe; the chat page, the sidebar entry
-  and the "Explain" item live in that frame, the preferences in the root frame.
+  and the "Ask AI" items with their dialog live in that frame, the preferences in the root frame.
   The chat page is `/extension/freelensapp--ai-extension/ai-extension-main-page`.
   A DOM `click()` on the sidebar entry's
   `[data-testid="link-for-sidebar-item-…"]` element navigates; a click on its

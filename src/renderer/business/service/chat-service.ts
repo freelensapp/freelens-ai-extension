@@ -1,11 +1,4 @@
-import {
-  type AgentRunEvent,
-  type AgentRunInput,
-  BridgeErrorCode,
-  BridgeRoute,
-  type ExplainEvent,
-} from "../../../common/bridge/protocol";
-import { MessageType } from "../../../common/objects/message-type";
+import { type AgentRunEvent, type AgentRunInput, BridgeErrorCode, BridgeRoute } from "../../../common/bridge/protocol";
 import { approximateTokenCount } from "../../../common/provider/token-estimate";
 import { estimateNextPromptTokens, shouldCompactSession } from "../../../common/service/session-compaction";
 import { useApplicationStatusStore } from "../../context/application-context";
@@ -14,7 +7,6 @@ import { streamFromBridge } from "../bridge/bridge-client";
 import { getNamespaceView } from "../cluster/namespace-view";
 import {
   getErrorMessage,
-  getExplainMessage,
   getInterruptMessage,
   getNoticeMessage,
   getToolMessage,
@@ -61,11 +53,6 @@ const useChatService = () => {
 
   const sendMessageToAgent = (message: MessageObject) => {
     log.debug("Send message to agent: ", message);
-    if (message.type === MessageType.EXPLAIN) {
-      _sendMessage(message);
-      startRun((signal) => analyzeEvent(message, signal));
-      return;
-    }
     denyPendingApproval();
     _sendMessage(message);
     startRun(async (signal) => {
@@ -125,9 +112,9 @@ const useChatService = () => {
     }
     const { kind, text, approvalId } = retryContext;
     startRun((signal) => {
-      if (kind === "explain") return analyzeEvent(getExplainMessage(text), signal);
       if (kind === "resume") return answerApproval(text, approvalId, signal);
-      return runAgent({ kind, text }, retryContext, signal);
+      // A saved chat can have another kind, "explain" of an earlier version, whose text is a prompt too.
+      return runAgent({ kind: "message", text }, { kind: "message", text }, signal);
     });
   };
 
@@ -139,48 +126,6 @@ const useChatService = () => {
 
   const changeInterruptStatus = (id: string, status: boolean) => {
     applicationStatusStore.changeInterruptStatus(id, status);
-  };
-
-  const analyzeEvent = async (lastMessage: MessageObject, signal: AbortSignal) => {
-    try {
-      const events = streamFromBridge<ExplainEvent>(
-        BridgeRoute.explain,
-        {
-          clusterId: applicationStatusStore.clusterId,
-          conversationId: applicationStatusStore.conversationId,
-          text: lastMessage.text,
-        },
-        signal,
-      );
-      for await (const event of events) {
-        if (signal.aborted) {
-          return;
-        }
-        if (event.type === "text") {
-          applicationStatusStore.updateLastMessage(event.text);
-        } else if (event.type === "usage") {
-          applicationStatusStore.addTokenUsage(event.tokenUsage);
-        } else if (event.type === "context") {
-          applicationStatusStore.setLastInputTokens(applicationStatusStore.lastInputTokens + event.addedTokens);
-        } else if (event.type === "error") {
-          throw new Error(event.error.message);
-        } else if (event.type === "cancelled") {
-          log.info("AI analysis stopped: the extension stopped");
-          _sendMessage(getNoticeMessage(CANCELLED_NOTICE));
-        }
-      }
-    } catch (error) {
-      if (signal.aborted) {
-        return;
-      }
-      log.error("Error in AI analysis: ", error);
-      _sendMessage(
-        getErrorMessage(`Error in AI analysis: ${getReadableErrorMessage(error)}`, {
-          kind: "explain",
-          text: lastMessage.text,
-        }),
-      );
-    }
   };
 
   // Answers one approval of the conversation. A message stored without the name

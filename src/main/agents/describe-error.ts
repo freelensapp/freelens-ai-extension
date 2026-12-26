@@ -1,4 +1,4 @@
-// Turns an error of a run or of Explain into the message the chat shows. Pure,
+// Turns an error of a run or a compaction into the message the chat shows. Pure,
 // so it is unit-tested without the host.
 
 // What a provider under load says, whatever the status: Google answers with a 503 and

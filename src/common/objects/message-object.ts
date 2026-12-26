@@ -7,9 +7,8 @@ import type { ToolCallView, ToolResultView } from "../bridge/protocol";
 // persisted to localStorage as JSON.
 //   - "message": a normal user prompt -> re-run the agent with the same text.
 //   - "resume":  an approval answer ("yes"/"no") to a tool-use interrupt.
-//   - "explain": an EXPLAIN request analyzed by the AI analysis service.
 export interface RetryContext {
-  kind: "message" | "resume" | "explain";
+  kind: "message" | "resume";
   text: string;
   // The approval a "resume" answers.
   approvalId?: string;

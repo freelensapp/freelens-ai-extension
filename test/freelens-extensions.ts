@@ -184,6 +184,15 @@ function Button({ label, className, disabled, onClick }: ButtonProps) {
   return React.createElement("button", { type: "button", className, disabled, onClick }, label);
 }
 
+// Without the closing with Escape and a click outside, which are the host's.
+function Dialog({ isOpen, children }: { isOpen?: boolean; children?: React.ReactNode }) {
+  return isOpen ? React.createElement(React.Fragment, null, children) : null;
+}
+
+function MenuItem({ onClick, children }: { onClick?: () => void; children?: React.ReactNode }) {
+  return React.createElement("div", { role: "menuitem", onClick }, children);
+}
+
 interface MonacoEditorProps {
   value: string;
   onChange?: (value: string) => void;
@@ -319,9 +328,11 @@ export const Renderer = {
   },
   Component: {
     Button,
+    Dialog,
     HorizontalLine,
     Icon,
     Input,
+    MenuItem,
     MonacoEditor,
     NamespaceSelectFilter,
     Select,

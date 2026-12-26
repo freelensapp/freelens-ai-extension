@@ -1166,7 +1166,7 @@ export async function askAgent(frame: Frame, prompt: string, expected: string): 
 
 /**
  * The message of the user that the chat shows for a prompt that contains the
- * text, such as the one "Explain" sends.
+ * text, such as the one the dialog of "Ask AI" sends.
  */
 export function sentMessage(frame: Frame, text: string): Locator {
   return frame.locator(sentMessageSelector).filter({ hasText: text });

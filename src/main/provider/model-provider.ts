@@ -22,7 +22,7 @@ export const useModelProvider = (credentials: KeyCredentials) => {
   /**
    * The selected model as a `LanguageModel` of the AI SDK, with its default
    * call settings (temperature, reasoning, provider options) applied by a middleware, so
-   * every caller (the agents, Explain, compaction) sends the same request.
+   * every caller (the agents and the compaction) sends the same request.
    */
   const getModel = async (): Promise<LanguageModel> => {
     const { selection, openAIReasoningEffort: reasoningEffort } = preferencesStore;
