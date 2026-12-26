@@ -43,7 +43,8 @@ about the changes.
 
 ## Requirements
 
-- Freelens >= 2.2.0
+- Freelens >= 2.2.0. See also
+  [Older versions of Freelens](#older-versions-of-freelens)
 - An LLM API with a model that supports **tool calling**, as the agent does
   everything in the cluster through tools
 
@@ -71,9 +72,7 @@ Alternatively, open the following URL in the browser to install directly:
 
 Each [release](https://github.com/freelensapp/freelens-ai-extension/releases)
 has the extension as `freelensapp-ai-extension-<version>.tgz`, with its
-checksum in `freelensapp-ai-extension-<version>.tgz.sha256`. Use a release
-whose major version matches your Freelens version: the 1.x releases are for
-Freelens 2, the 0.x releases for Freelens 1.
+checksum in `freelensapp-ai-extension-<version>.tgz.sha256`.
 
 - Enter the URL of the `.tgz` asset and press Install. Freelens downloads the
   `.tgz.sha256` next to it and checks the tarball against it.
@@ -88,6 +87,14 @@ checkout, the directory with `package.json`, and press Install. Freelens runs
 the extension from that directory, from the files in `dist/`, and lists it as
 unverified. This is how you work on the extension: see
 [Development loop](#development-loop).
+
+### Older versions of Freelens
+
+- **Freelens 2.0 and 2.1**: update Freelens to 2.2. Do not use the release 1.0.0, which
+  loads there: when its agent creates or updates a Pod, a Deployment or a Service from a
+  whole manifest, it drops fields such as `env`, `volumes` or the probes, also from the
+  resource in the cluster.
+- **Freelens 1.4 and later 1.x**: use the release 0.7.1.
 
 ## Connect a model
 
