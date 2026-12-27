@@ -1,5 +1,6 @@
 import { makeObservable, observable, observableRef, runInAction, toJS } from "mobx";
 import { BridgeRoute } from "../../../common/bridge/protocol";
+import { MessageType } from "../../../common/objects/message-type";
 import { ChatSessionStore } from "../../../common/store";
 import { generateUuid } from "../../../common/utils/uuid";
 import { postToBridge } from "../bridge/bridge-client";
@@ -53,6 +54,12 @@ export class ChatSession {
 
   get busy(): boolean {
     return this.controller !== null || this.clearing;
+  }
+
+  /** The chat ends with an approval request that has no answer. */
+  get waitsForApproval(): boolean {
+    const last = this.messages.at(-1);
+    return last?.type === MessageType.INTERRUPT && typeof last.approved !== "boolean";
   }
 
   update(

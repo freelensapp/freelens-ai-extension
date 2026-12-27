@@ -169,6 +169,17 @@ export const ApplicationContextProvider = observer(
       session.busy,
     ]);
 
+    // Marks the tab of the chat with a dot when a run ends without the user having stopped
+    // it. The host leaves the dot out for a tab the user sees, and removes it once they do.
+    const performRun = (work: (signal: AbortSignal) => Promise<void>) =>
+      session.perform(async (signal) => {
+        await work(signal);
+        if (tabId && !signal.aborted) {
+          const needsUser = session.waitsForApproval || session.messages.at(-1)?.error;
+          extension.notifyDockTab(tabId, { level: needsUser ? "error" : "info" });
+        }
+      });
+
     const updateMessages = (update: (messages: MessageObject[]) => MessageObject[]) =>
       session.update({ messages: update(session.messages) });
 
@@ -315,7 +326,7 @@ export const ApplicationContextProvider = observer(
           getPermissionMode,
           conversationId,
           isLoading: session.busy,
-          performRun: (work) => session.perform(work),
+          performRun,
           stopRun: () => session.stop(),
           pendingApproval,
           chatMessages,
