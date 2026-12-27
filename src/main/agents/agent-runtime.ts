@@ -57,7 +57,7 @@ export class AgentRuntime {
   private readonly disposers: (() => void)[];
   // The kubectl and helm that the tools of all runs have started.
   private readonly processes = new ProcessRegistry();
-  // The run of each cluster. A run stores its conversation when it is stopped, so whatever
+  // The run of each conversation. A run stores its conversation when it is stopped, so whatever
   // replaces the conversation next stops the run and waits for it.
   private readonly runs = new Map<string, { controller: AbortController; ended: Promise<void> }>();
 
@@ -158,32 +158,32 @@ export class AgentRuntime {
     return new Error(describeAgentError(error, baseUrl));
   }
 
-  private async stopRun(clusterId: string) {
-    const run = this.runs.get(clusterId);
+  private async stopRun(conversationId: string) {
+    const run = this.runs.get(conversationId);
     run?.controller.abort();
     await run?.ended;
   }
 
   run(request: AgentRunRequest, requestSignal: AbortSignal) {
-    return this.asOnlyRun(request.clusterId, requestSignal, (signal) => this.runConversation(request, signal));
+    return this.asOnlyRun(request.conversationId, requestSignal, (signal) => this.runConversation(request, signal));
   }
 
   private async *asOnlyRun<T>(
-    clusterId: string,
+    conversationId: string,
     requestSignal: AbortSignal,
     start: (signal: AbortSignal) => AsyncGenerator<T>,
   ) {
     const controller = new AbortController();
     const ended = Promise.withResolvers<void>();
-    const previous = this.stopRun(clusterId);
+    const previous = this.stopRun(conversationId);
     const run = { controller, ended: ended.promise };
-    this.runs.set(clusterId, run);
+    this.runs.set(conversationId, run);
     try {
       await previous;
       yield* start(AbortSignal.any([requestSignal, controller.signal]));
     } finally {
-      if (this.runs.get(clusterId) === run) {
-        this.runs.delete(clusterId);
+      if (this.runs.get(conversationId) === run) {
+        this.runs.delete(conversationId);
       }
       ended.resolve();
     }
@@ -276,12 +276,11 @@ export class AgentRuntime {
     }
   }
 
-  // Wipes the conversations of both agents of the cluster, so a restart right
-  // after a clear does not restore the model-side context. Other clusters'
-  // memory is left untouched.
-  async clear({ clusterId }: ConversationRequest): Promise<Record<string, never>> {
-    await this.stopRun(clusterId);
-    this.store.clearForCluster(clusterId);
+  // Wipes the conversation, of both agents, so a restart right after a clear does not
+  // restore the model-side context. The other chats keep theirs.
+  async clear({ conversationId }: ConversationRequest): Promise<Record<string, never>> {
+    await this.stopRun(conversationId);
+    this.store.deleteConversation(conversationId);
     return {};
   }
 

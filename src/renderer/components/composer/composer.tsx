@@ -9,7 +9,7 @@ import { PreferencesStore } from "../../../common/store";
 import { getTextMessage } from "../../business/objects/message-object-provider";
 import useChatService from "../../business/service/chat-service";
 import { useApplicationStatusStore } from "../../context/application-context";
-import { pendingPrompt } from "../ask-dialog/ask-state";
+import { pendingPrompts } from "../ask-dialog/ask-state";
 import { type ChatCommand, CommandMenu, matchCommands, SlashMenu } from "../command-menu";
 import { Donut } from "../donut";
 import styles from "./composer.module.scss";
@@ -28,7 +28,7 @@ const {
 const MAX_LINES = 9;
 
 // The unsent text outlives the chat page, for a look at another page.
-const DRAFT_STORAGE_KEY = "chatInputDraft";
+const draftStorageKey = (tabId = "") => `chatInputDraft${tabId}`;
 
 const DIALOGS = {
   model: ModelDialog,
@@ -43,7 +43,7 @@ export const Composer = observer(() => {
   const chat = useApplicationStatusStore();
   const { sendMessageToAgent, compact, stop } = useChatService();
   const preferences = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
-  const [text, setText] = useState(() => window.sessionStorage.getItem(DRAFT_STORAGE_KEY) ?? "");
+  const [text, setText] = useState(() => window.sessionStorage.getItem(draftStorageKey(chat.tabId)) ?? "");
   const [menuIndex, setMenuIndex] = useState(0);
   const [menuDismissed, setMenuDismissed] = useState(false);
   const [dialog, setDialog] = useState<keyof typeof DIALOGS>();
@@ -65,7 +65,7 @@ export const Composer = observer(() => {
 
   const changeText = (value: string, dismissMenu = false) => {
     setText(value);
-    window.sessionStorage.setItem(DRAFT_STORAGE_KEY, value);
+    window.sessionStorage.setItem(draftStorageKey(chat.tabId), value);
     setMenuIndex(0);
     setMenuDismissed(dismissMenu);
   };
@@ -104,12 +104,13 @@ export const Composer = observer(() => {
     element.style.height = `${Math.min(element.scrollHeight, lineHeight * MAX_LINES)}px`;
   }, [text]);
 
-  // The prompt of the "Ask AI" dialog, which opens this page. It is not sent into a run or
+  // The prompt of the "Ask AI" dialog, which opened this tab. It is not sent into a run or
   // an approval, which it would end, nor without a model to answer it.
-  const askedPrompt = pendingPrompt.value;
+  const { tabId } = chat;
+  const askedPrompt = tabId && pendingPrompts.get(tabId);
   useEffect(() => {
     // Taken once: StrictMode runs the effect twice.
-    const prompt = pendingPrompt.take();
+    const prompt = tabId && pendingPrompts.take(tabId);
     if (!prompt) return;
     if (busy || !agentConfigured) {
       changeText(text.trim() ? `${text}\n\n${prompt}` : prompt);

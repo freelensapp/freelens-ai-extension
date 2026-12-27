@@ -55,6 +55,10 @@ const emptySession = (): ChatSession => ({
  */
 export class ChatSessionStore extends Common.Store.ExtensionStore<ChatSessionModel> {
   sessions: Record<string, ChatSession> = {};
+  // The chats that this process saved, and as null those that it deleted. Main sends
+  // every state back to the frame that wrote it, so an older one can arrive after a
+  // later change, and the next save of any chat would write it over that change.
+  private readonly own = new Map<string, ChatSession | null>();
 
   constructor() {
     super({
@@ -74,9 +78,30 @@ export class ChatSessionStore extends Common.Store.ExtensionStore<ChatSessionMod
     return this.sessions[clusterId] ?? emptySession();
   }
 
-  // Replace the map so MobX sees a new reference and the host persists it.
-  private patch(clusterId: string, partial: Partial<ChatSession>): void {
-    this.sessions = { ...this.sessions, [clusterId]: { ...this.session(clusterId), ...partial } };
+  /** The key of a chat: the one of the page has the id of the cluster, one in a dock tab the id of the tab too. */
+  static chatKey(clusterId: string, tabId?: string): string {
+    return tabId ? `${clusterId}/${tabId}` : clusterId;
+  }
+
+  /** The dock tabs of the cluster that have a chat. */
+  getTabIds(clusterId: string): string[] {
+    const prefix = `${clusterId}/`;
+    return Object.keys(this.sessions).flatMap((key) => (key.startsWith(prefix) ? [key.slice(prefix.length)] : []));
+  }
+
+  /** Deletes a chat for good: a run that ends later does not save it again. */
+  delete(key: string): void {
+    this.own.set(key, null);
+    this.sessions = this.withOwn(this.sessions);
+  }
+
+  private withOwn(sessions: Record<string, ChatSession>): Record<string, ChatSession> {
+    const merged = { ...sessions };
+    for (const [key, session] of this.own) {
+      if (session) merged[key] = session;
+      else delete merged[key];
+    }
+    return merged;
   }
 
   getMessages(clusterId: string): MessageObject[] {
@@ -97,7 +122,10 @@ export class ChatSessionStore extends Common.Store.ExtensionStore<ChatSessionMod
 
   /** Saves the chat, all of it at once: the renderer has the state, and the store the copy. */
   save(clusterId: string, session: ChatSession): void {
-    this.patch(clusterId, session);
+    if (this.own.get(clusterId) === null) return;
+    this.own.set(clusterId, session);
+    // A new map, so that MobX sees a change and the host persists it.
+    this.sessions = this.withOwn(this.sessions);
   }
 
   getPermissionMode(clusterId: string): PersistedPermissionMode {
@@ -106,7 +134,7 @@ export class ChatSessionStore extends Common.Store.ExtensionStore<ChatSessionMod
   }
 
   fromStore(model: ChatSessionModel): void {
-    this.sessions = model.sessions ?? {};
+    this.sessions = this.withOwn(model.sessions ?? {});
   }
 
   toJSON(): ChatSessionModel {

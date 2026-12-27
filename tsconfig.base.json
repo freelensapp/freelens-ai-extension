@@ -4,6 +4,7 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "customConditions": ["freelens-source"],
+    "paths": { "@freelensapp/extensions": ["../freelens/packages/extensions/dist/extension-api.d.ts"] },
     "strict": true,
     "noImplicitAny": true,
     "noImplicitReturns": true,

@@ -1,6 +1,9 @@
 import { makeObservable, observable, observableRef, runInAction, toJS } from "mobx";
+import { BridgeRoute } from "../../../common/bridge/protocol";
+import { MessageType } from "../../../common/objects/message-type";
 import { ChatSessionStore } from "../../../common/store";
 import { generateUuid } from "../../../common/utils/uuid";
+import { postToBridge } from "../bridge/bridge-client";
 
 import type { PersistedPermissionMode } from "../../../common/agent/permission-mode";
 import type { MessageObject } from "../../../common/objects/message-object";
@@ -31,13 +34,13 @@ export class ChatSession {
 
   constructor(
     private readonly store: ChatSessionStore,
-    private readonly clusterId: string,
+    private readonly key: string,
   ) {
-    this.conversationId = store.getConversationId(clusterId) || generateUuid();
-    this.messages = toJS(store.getMessages(clusterId));
-    this.tokenUsage = toJS(store.getTokenUsage(clusterId));
-    this.lastInputTokens = store.getLastInputTokens(clusterId);
-    this.permissionMode = store.getPermissionMode(clusterId);
+    this.conversationId = store.getConversationId(key) || generateUuid();
+    this.messages = toJS(store.getMessages(key));
+    this.tokenUsage = toJS(store.getTokenUsage(key));
+    this.lastInputTokens = store.getLastInputTokens(key);
+    this.permissionMode = store.getPermissionMode(key);
     makeObservable<ChatSession, "controller">(this, {
       messages: observableRef,
       tokenUsage: observableRef,
@@ -53,6 +56,12 @@ export class ChatSession {
     return this.controller !== null || this.clearing;
   }
 
+  /** The chat ends with an approval request that has no answer. */
+  get waitsForApproval(): boolean {
+    const last = this.messages.at(-1);
+    return last?.type === MessageType.INTERRUPT && typeof last.approved !== "boolean";
+  }
+
   update(
     change: Partial<
       Pick<ChatSession, "messages" | "tokenUsage" | "lastInputTokens" | "permissionMode" | "peakInputTokens">
@@ -61,7 +70,7 @@ export class ChatSession {
     runInAction(() => {
       Object.assign(this, change);
       const { conversationId, messages, tokenUsage, lastInputTokens, permissionMode } = this;
-      this.store.save(this.clusterId, { conversationId, messages, tokenUsage, lastInputTokens, permissionMode });
+      this.store.save(this.key, { conversationId, messages, tokenUsage, lastInputTokens, permissionMode });
     });
   }
 
@@ -94,11 +103,23 @@ export class ChatSession {
 // By the store, so that the extension, when it is loaded again, reads its new one.
 const sessions = new WeakMap<ChatSessionStore, Map<string, ChatSession>>();
 
-export const getChatSession = (clusterId: string): ChatSession => {
+export const getChatSession = (clusterId: string, tabId?: string): ChatSession => {
   const store = ChatSessionStore.getInstanceOrCreate<ChatSessionStore>();
   const ofStore = sessions.get(store) ?? new Map<string, ChatSession>();
   sessions.set(store, ofStore);
-  const session = ofStore.get(clusterId) ?? new ChatSession(store, clusterId);
-  ofStore.set(clusterId, session);
+  const key = ChatSessionStore.chatKey(clusterId, tabId);
+  const session = ofStore.get(key) ?? new ChatSession(store, key);
+  ofStore.set(key, session);
   return session;
+};
+
+/** Ends the chat of a closed tab and forgets it, here and in main. */
+export const deleteChatSession = async (clusterId: string, tabId: string): Promise<void> => {
+  const store = ChatSessionStore.getInstanceOrCreate<ChatSessionStore>();
+  const key = ChatSessionStore.chatKey(clusterId, tabId);
+  const session = getChatSession(clusterId, tabId);
+  session.stop();
+  sessions.get(store)?.delete(key);
+  store.delete(key);
+  await postToBridge(BridgeRoute.clear, { clusterId, conversationId: session.conversationId });
 };

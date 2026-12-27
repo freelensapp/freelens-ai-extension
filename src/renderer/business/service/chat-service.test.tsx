@@ -88,9 +88,9 @@ const Chat = () => {
   );
 };
 
-const renderChat = () =>
+const renderChat = (extension = {} as Renderer.LensExtension, tabId?: string) =>
   render(
-    <ApplicationContextProvider extension={{} as Renderer.LensExtension}>
+    <ApplicationContextProvider extension={extension} tabId={tabId}>
       <Chat />
     </ApplicationContextProvider>,
   );
@@ -300,6 +300,37 @@ describe("useChatService", () => {
 
       await screen.findByText(/It starts and goes on to its end/);
     });
+  });
+
+  it("marks the dock tab of the chat when a run ends, but for one that the user stopped", async () => {
+    const notifyDockTab = vi.fn();
+    const sendsHello = async () => {
+      click("Say hello");
+      await waitFor(() => expect(status()).not.toBe("running"));
+      return notifyDockTab.mock.calls.splice(0);
+    };
+    const preferences = PreferencesStore.getInstanceOrCreate<PreferencesStore>();
+    renderChat({ notifyDockTab } as unknown as Renderer.LensExtension, "tab-1");
+
+    runs = [[{ type: "text", text: "Hello" }]];
+    expect(await sendsHello()).toEqual([["tab-1", { level: "info" }]]);
+
+    runs = [[{ type: "interrupt", value: APPROVAL }]];
+    expect(await sendsHello()).toEqual([["tab-1", { level: "error" }]]);
+
+    runs = [[{ type: "error", error: { message: "The model is gone" } }]];
+    expect(await sendsHello()).toEqual([["tab-1", { level: "error" }]]);
+
+    // An approval that the mode answers does not wait for the user.
+    preferences.temporaryMode = "auto";
+    runs = [[{ type: "interrupt", value: APPROVAL }], [{ type: "text", text: "Done" }]];
+    expect(await sendsHello()).toEqual([["tab-1", { level: "info" }]]);
+
+    vi.mocked(fetch).mockImplementation(() => new Promise(() => {}));
+    click("Say hello");
+    click("Stop");
+    await waitFor(() => expect(status()).toBe("idle"));
+    expect(notifyDockTab).not.toHaveBeenCalled();
   });
 
   it("compacts the conversation and says so", async () => {
