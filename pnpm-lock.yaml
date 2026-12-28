@@ -186,8 +186,8 @@ importers:
   .:
     devDependencies:
       '@ai-sdk/anthropic':
-        specifier: ^4.0.128
-        version: 4.0.128(zod@4.6.7)
+        specifier: ^4.0.129
+        version: 4.0.129(zod@4.6.7)
       '@ai-sdk/google':
         specifier: ^4.0.149
         version: 4.0.149(zod@4.6.7)
@@ -290,8 +290,8 @@ importers:
 
 packages:
 
-  '@ai-sdk/anthropic@4.0.128':
-    resolution: {integrity: sha512-S4KoeBH7uMrpY7pE+AxC2piIcCLPIhlnUQng2oWwNS7b8pvw3FZP9ZQLIDU9A4Z0C1se2H27kOiwXDpRMqfjTg==}
+  '@ai-sdk/anthropic@4.0.129':
+    resolution: {integrity: sha512-Bixti1snxuuFjZ9gEl9kfBqj70usLhn4eWxopEdHGQR/KHD3fXjZ6/+F/FJVQ6FO3QScyhIKX1XqpbVHFKdosg==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
@@ -2389,7 +2389,7 @@ packages:
 
 snapshots:
 
-  '@ai-sdk/anthropic@4.0.128(zod@4.6.7)':
+  '@ai-sdk/anthropic@4.0.129(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.43
       '@ai-sdk/provider-utils': 5.0.99(zod@4.6.7)
