@@ -83,7 +83,7 @@
     "@vitejs/plugin-react": "6.3.1",
     "ai": "^7.1.20",
     "diff": "^10.0.1",
-    "electron": "44.13.3",
+    "electron": "44.13.4",
     "esbuild": "0.28.2",
     "jsdom": "31.3.0",
     "loglevel": "^1.9.2",
